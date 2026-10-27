@@ -1,0 +1,62 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Python Virtual Environments
+venv*/
+.venv*/
+env*/
+ENV*/
+env.bak/
+venv.bak/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Distribution / PyInstaller build outputs
+build/
+dist/
+*.manifest
+*.spec
+!ZENITH.spec
+
+# Wheels & Installer packages
+*.whl
+Output/
+*.exe
+
+# User data, models, and personal files
+users.json
+trainer.yml
+contacts.json
+settings.json
+*_register.jpg
+data.json
+data.txt
+demo.txt
+today.txt
+models_list.txt
+PyWhatKit_DB.txt
+
+# Runtime state directories
+logs/
+*.log
+intruders/
+registered_faces/
+samples/
+memory/*.json
+!memory/.gitkeep
+
+# IDE and OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+Desktop.ini.env
+.env.*
+!.env.example

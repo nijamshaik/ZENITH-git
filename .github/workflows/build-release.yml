@@ -1,0 +1,91 @@
+name: Build and Release ZENITH Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Standalone Windows App & Installer
+    runs-on: windows-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+
+      - name: Install Inno Setup
+        run: |
+          choco install innosetup --no-progress -y
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify build environment
+        run: |
+          python -c "import cv2, pyttsx3, speech_recognition, win32gui, PIL; print('All core modules imported successfully!')"
+          pyinstaller --version
+          iscc /?
+
+      - name: Build PyInstaller bundle (onedir)
+        run: |
+          pyinstaller ZENITH.spec --clean --noconfirm
+
+      - name: Verify PyInstaller binary
+        run: |
+          if (!(Test-Path "dist\ZENITH\ZENITH.exe")) {
+            throw "ZENITH.exe not found in dist\ZENITH directory!"
+          }
+
+      - name: Compile Inno Setup installer
+        run: |
+          iscc installer.iss
+
+      - name: Verify installer output
+        run: |
+          $installer = Get-ChildItem -Path "dist\installer" -Filter "*.exe" | Select-Object -First 1
+          if (-not $installer) {
+            throw "Installer binary was not created in dist\installer!"
+          }
+          Write-Host "Created installer: $($installer.FullName) ($([math]::Round($installer.Length / 1MB, 2)) MB)"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZENITH-Windows-Installer
+          path: dist/installer/*.exe
+          retention-days: 14
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/installer/*.exe
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            ## 🚀 ZENITH AI Assistant — Official Windows Release
+            
+            ### Quick Installation:
+            1. Download `ZENITH-Setup-v2.0.exe` below.
+            2. Run the installer and follow the setup wizard prompts.
+            3. If prompted by Windows Defender SmartScreen, click **"More info"** → **"Run anyway"**.
+            4. Launch ZENITH from your Desktop or Start Menu!
+            
+            ### Requirements:
+            - Windows 10 or 11 (64-bit)
+            - Webcam & Microphone
+            - Free Groq or Gemini API Key (guided by first-run setup)

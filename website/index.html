@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZENITH AI — Autonomous Windows Desktop AI Assistant</title>
+  <meta name="description" content="ZENITH is an enterprise-grade Windows desktop AI assistant featuring biometric facial login, anti-spoofing liveness verification, multi-LLM routing, and full OS automation.">
+  <link rel="icon" type="image/x-icon" href="../assets/zenith.ico">
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Ambient background glow elements -->
+  <div class="glow-orb orb-1"></div>
+  <div class="glow-orb orb-2"></div>
+  <div class="glow-orb orb-3"></div>
+  <div class="grid-overlay"></div>
+
+  <!-- Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-container">
+      <a href="#hero" class="nav-logo" id="nav-brand">
+        <div class="logo-icon-wrap">
+          <span class="logo-symbol">⚡</span>
+        </div>
+        <div class="logo-text">
+          <span class="brand-name">ZENITH</span>
+          <span class="brand-tag">AI 2.0</span>
+        </div>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#features" class="nav-link" id="nav-feat-link">Features</a>
+        <a href="#demo" class="nav-link" id="nav-demo-link">Live Demo</a>
+        <a href="#architecture" class="nav-link" id="nav-arch-link">Architecture</a>
+        <a href="#install" class="nav-link" id="nav-install-link">Install Guide</a>
+        <a href="#faq" class="nav-link" id="nav-faq-link">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="https://github.com/Manikanta1216/ai-daemon" target="_blank" rel="noopener noreferrer" class="btn-github" id="btn-nav-github">
+          <svg class="gh-icon" viewBox="0 0 24 24" width="20" height="20">
+            <path fill="currentColor" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a href="#download" class="btn-primary" id="btn-nav-download">
+          <span>Download</span>
+          <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
+            <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="hero-section" id="hero">
+    <div class="hero-container">
+      <div class="hero-badge">
+        <span class="badge-dot"></span>
+        <span class="badge-text">v2.0 Standalone Windows Edition • Zero Python Required</span>
+      </div>
+
+      <h1 class="hero-title">
+        The Autonomous <span class="gradient-text">Windows AI Assistant</span> With Biometric Security
+      </h1>
+
+      <p class="hero-subtitle">
+        ZENITH transforms your PC into an Iron Man-style intelligent workstation. Featuring offline facial recognition with liveness anti-spoofing, ultra-fast Groq & Gemini LLMs, and hands-free desktop voice automation.
+      </p>
+
+      <div class="hero-cta-group">
+        <a href="https://github.com/Manikanta1216/ai-daemon/releases/latest" class="btn-hero-primary" id="btn-hero-dl">
+          <div class="btn-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22">
+              <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.949-1.951"/>
+            </svg>
+          </div>
+          <div class="btn-label-group">
+            <span class="btn-main-label">Download for Windows</span>
+            <span class="btn-sub-label">Installer (.exe) • 64-bit • Free & Open Source</span>
+          </div>
+        </a>
+
+        <a href="#demo" class="btn-hero-secondary" id="btn-hero-sim">
+          <span>⚡ Try Interactive Simulator</span>
+        </a>
+      </div>
+
+      <div class="hero-metrics">
+        <div class="metric-item">
+          <span class="metric-val">100%</span>
+          <span class="metric-label">Private & Local Biometrics</span>
+        </div>
+        <div class="metric-separator"></div>
+        <div class="metric-item">
+          <span class="metric-val">&lt; 350ms</span>
+          <span class="metric-label">Groq Llama-3.3 Latency</span>
+        </div>
+        <div class="metric-separator"></div>
+        <div class="metric-item">
+          <span class="metric-val">0 Dependencies</span>
+          <span class="metric-label">Standalone Installer</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Simulator Section -->
+  <section class="demo-section" id="demo">
+    <div class="section-container">
+      <div class="section-header">
+        <span class="section-tag">INTERACTIVE SHOWCASE</span>
+        <h2 class="section-title">Experience ZENITH in Action</h2>
+        <p class="section-description">Select a voice command below to see how ZENITH processes multimodal input, authenticates via biometrics, and executes Windows automation.</p>
+      </div>
+
+      <div class="simulator-card">
+        <div class="sim-header">
+          <div class="sim-dots">
+            <span class="dot red"></span>
+            <span class="dot yellow"></span>
+            <span class="dot green"></span>
+          </div>
+          <div class="sim-title">
+            <span class="sim-indicator"></span>
+            <span>ZENITH AI Engine Runtime — v2.0</span>
+          </div>
+          <div class="sim-mode" id="sim-status-mode">SYSTEM: IDLE</div>
+        </div>
+
+        <div class="sim-body">
+          <div class="sim-log-window" id="sim-terminal-screen">
+            <div class="terminal-line system-line">[SYSTEM] ZENITH Core Daemon initialized. APPDATA directory verified.</div>
+            <div class="terminal-line system-line">[BIOMETRICS] Haar Cascade loaded from bundled assets.</div>
+            <div class="terminal-line prompt-line">[Jarvis] Awaiting voice command or trigger... Select a prompt below to simulate.</div>
+          </div>
+
+          <div class="sim-controls">
+            <div class="sim-buttons-label">Choose sample command to execute:</div>
+            <div class="command-chips">
+              <button class="cmd-chip active" data-cmd="auth" id="chip-cmd-auth">
+                <span>👤 "Who am I?"</span>
+              </button>
+              <button class="cmd-chip" data-cmd="vscode" id="chip-cmd-vscode">
+                <span>💻 "Open VS Code and play lo-fi music"</span>
+              </button>
+              <button class="cmd-chip" data-cmd="system" id="chip-cmd-system">
+                <span>⚙️ "Take screenshot & mute volume"</span>
+              </button>
+              <button class="cmd-chip" data-cmd="ai" id="chip-cmd-ai">
+                <span>🧠 "What is quantum entanglement?"</span>
+              </button>
+              <button class="cmd-chip" data-cmd="offline" id="chip-cmd-offline">
+                <span>📡 "What time is it in Tokyo?" (Offline Fallback)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Core Features Section -->
+  <section class="features-section" id="features">
+    <div class="section-container">
+      <div class="section-header">
+        <span class="section-tag">BUILT FOR POWER USERS</span>
+        <h2 class="section-title">Engineered For Performance & Privacy</h2>
+        <p class="section-description">Every component of ZENITH is architected for local execution, rapid responsiveness, and rock-solid Windows integration.</p>
+      </div>
+
+      <div class="features-grid">
+        <!-- Feature 1 -->
+        <div class="feature-card">
+          <div class="feat-icon-wrap cyan">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="28" height="28">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+          </div>
+          <h3 class="feat-title">Biometric Face Authentication</h3>
+          <p class="feat-desc">Uses local OpenCV LBPH facial recognition with real-time anti-spoofing micro-movement challenge. Eliminates photo and screen spoofing attacks completely offline.</p>
+          <div class="feat-tag">100% On-Device</div>
+        </div>
+
+        <!-- Feature 2 -->
+        <div class="feature-card">
+          <div class="feat-icon-wrap violet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="28" height="28">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+              <line x1="12" y1="22.08" x2="12" y2="12"/>
+            </svg>
+          </div>
+          <h3 class="feat-title">Hybrid Cloud & Offline LLM</h3>
+          <p class="feat-desc">Blends lightning-fast Groq Llama-3.3-70B with Google Gemini 2.0 Flash. If internet connectivity drops, ZENITH instantly falls back to its built-in offline knowledge engine.</p>
+          <div class="feat-tag">Dual Fallback</div>
+        </div>
+
+        <!-- Feature 3 -->
+        <div class="feature-card">
+          <div class="feat-icon-wrap emerald">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="28" height="28">
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+              <line x1="8" y1="21" x2="16" y2="21"/>
+              <line x1="12" y1="17" x2="12" y2="21"/>
+            </svg>
+          </div>
+          <h3 class="feat-title">Deep Windows Automation</h3>
+          <p class="feat-desc">Launch any desktop application via fuzzy name resolution (VS Code, Git Bash, Slack, Spotify, Chrome), automate clicks, lock PC, mute audio, and grab OCR screen text.</p>
+          <div class="feat-tag">Native Win32</div>
+        </div>
+
+        <!-- Feature 4 -->
+        <div class="feature-card">
+          <div class="feat-icon-wrap blue">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="28" height="28">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+              <polyline points="10 9 9 9 8 9"/>
+            </svg>
+          </div>
+          <h3 class="feat-title">AppData Architecture</h3>
+          <p class="feat-desc">Strict adherence to Windows enterprise storage rules. All models, memory logs, and settings live securely in <code>%APPDATA%\ZENITH</code>, ensuring zero risk during app updates.</p>
+          <div class="feat-tag">Multi-User Ready</div>
+        </div>
+
+        <!-- Feature 5 -->
+        <div class="feature-card">
+          <div class="feat-icon-wrap amber">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="28" height="28">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+              <line x1="8" y1="23" x2="16" y2="23"/>
+            </svg>
+          </div>
+          <h3 class="feat-title">Resilient Voice & Text Mode</h3>
+          <p class="feat-desc">Speaks using high-clarity pyttsx3 and Windows SAPI fallback. If no microphone is plugged in, ZENITH gracefully drops into interactive keyboard terminal mode without crashing.</p>
+          <div class="feat-tag">Fail-Safe Audio</div>
+        </div>
+
+        <!-- Feature 6 -->
+        <div class="feature-card">
+          <div class="feat-icon-wrap rose">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="28" height="28">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </div>
+          <h3 class="feat-title">First-Run Setup Wizard</h3>
+          <p class="feat-desc">Interactive Tkinter configuration GUI lets you test your API key in real-time with live connection checks, register webcam face data in seconds, and reconfigure settings anytime.</p>
+          <div class="feat-tag">Zero Config File Edits</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Architecture Showcase -->
+  <section class="arch-section" id="architecture">
+    <div class="section-container">
+      <div class="section-header">
+        <span class="section-tag">SYSTEM ARCHITECTURE</span>
+        <h2 class="section-title">Modular Multi-Layer Design</h2>
+        <p class="section-description">Decoupled subsystems ensure maximum fault-tolerance, lightning execution, and zero crashes.</p>
+      </div>
+
+      <div class="arch-diagram-card">
+        <div class="arch-layer">
+          <div class="layer-header">
+            <span class="layer-num">1</span>
+            <span class="layer-name">Perception & UI Layer</span>
+          </div>
+          <div class="layer-boxes">
+            <div class="arch-box">Microphone (SpeechRecognition)</div>
+            <div class="arch-box">Webcam (OpenCV VideoStream)</div>
+            <div class="arch-box">Interactive CLI & Text Mode</div>
+            <div class="arch-box">Setup Wizard GUI</div>
+          </div>
+        </div>
+
+        <div class="arch-arrow">↓</div>
+
+        <div class="arch-layer">
+          <div class="layer-header">
+            <span class="layer-num">2</span>
+            <span class="layer-name">Security & Authentication Layer</span>
+          </div>
+          <div class="layer-boxes">
+            <div class="arch-box">Haar Cascade Classifier</div>
+            <div class="arch-box highlight">Anti-Spoofing Liveness Challenge</div>
+            <div class="arch-box">LBPH Biometric Recognizer</div>
+            <div class="arch-box">Sensitive Data Filter</div>
+          </div>
+        </div>
+
+        <div class="arch-arrow">↓</div>
+
+        <div class="arch-layer">
+          <div class="layer-header">
+            <span class="layer-num">3</span>
+            <span class="layer-name">Orchestration & Reasoning Layer</span>
+          </div>
+          <div class="layer-boxes">
+            <div class="arch-box highlight">Jarvis Brain Daemon</div>
+            <div class="arch-box">Intent Classifier & AI Router</div>
+            <div class="arch-box">Short-Term & Long-Term Memory</div>
+            <div class="arch-box">Self-Control Clarifier</div>
+          </div>
+        </div>
+
+        <div class="arch-arrow">↓</div>
+
+        <div class="arch-layer">
+          <div class="layer-header">
+            <span class="layer-num">4</span>
+            <span class="layer-name">Execution & Storage Layer</span>
+          </div>
+          <div class="layer-boxes">
+            <div class="arch-box">Groq Llama-3.3 Cloud</div>
+            <div class="arch-box">Google Gemini Flash</div>
+            <div class="arch-box">Windows App Resolver & Win32</div>
+            <div class="arch-box">%APPDATA%\ZENITH (Encrypted & Isolated)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Installation Steps Section -->
+  <section class="install-section" id="install">
+    <div class="section-container">
+      <div class="section-header">
+        <span class="section-tag">GETTING STARTED</span>
+        <h2 class="section-title">Install In Under 60 Seconds</h2>
+        <p class="section-description">No Python installation, no command line, and no manual configuration files required.</p>
+      </div>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <div class="step-badge">STEP 1</div>
+          <h3 class="step-title">Download Installer</h3>
+          <p class="step-desc">Grab the latest <code>ZENITH-Setup-v2.0.exe</code> package directly from GitHub Releases. The installer includes all C++ runtimes and dependencies.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-badge">STEP 2</div>
+          <h3 class="step-title">Run Windows Setup</h3>
+          <p class="step-desc">Double-click the installer. If Windows SmartScreen displays a warning, click <strong>"More info"</strong> → <strong>"Run anyway"</strong>.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-badge">STEP 3</div>
+          <h3 class="step-title">Complete 1st Run Wizard</h3>
+          <p class="step-desc">Enter your free Groq or Gemini API key and register your face with your webcam. ZENITH is immediately ready for voice interaction!</p>
+        </div>
+      </div>
+
+      <!-- SmartScreen notice box -->
+      <div class="notice-box">
+        <div class="notice-icon">🛡️</div>
+        <div class="notice-content">
+          <h4>Why does Windows SmartScreen show an alert?</h4>
+          <p>ZENITH is a free, open-source project and does not have an expensive enterprise digital certificate. Windows flags new open-source executables until they gain reputation. You can verify the entire open-source code on GitHub. Simply click <strong>"More info"</strong> and select <strong>"Run anyway"</strong> to proceed.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Download CTA Section -->
+  <section class="download-section" id="download">
+    <div class="download-container">
+      <div class="download-card">
+        <div class="dl-content">
+          <span class="dl-tag">READY FOR YOUR WORKSTATION</span>
+          <h2 class="dl-title">Supercharge Your Windows PC Today</h2>
+          <p class="dl-desc">Download ZENITH AI Assistant now. Lightweight, lightning-fast, and 100% private.</p>
+          
+          <div class="dl-buttons">
+            <a href="https://github.com/Manikanta1216/ai-daemon/releases/latest" class="btn-dl-large" id="btn-final-download">
+              <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24">
+                <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.949-1.951"/>
+              </svg>
+              <span>Download ZENITH v2.0 for Windows</span>
+            </a>
+            
+            <a href="https://github.com/Manikanta1216/ai-daemon" target="_blank" rel="noopener noreferrer" class="btn-gh-secondary" id="btn-final-source">
+              <span>View Source on GitHub</span>
+            </a>
+          </div>
+
+          <div class="dl-meta">
+            <span>✓ Windows 10 & 11 (64-bit)</span>
+            <span>✓ Standalone Single Installer</span>
+            <span>✓ MIT Open Source License</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ Section -->
+  <section class="faq-section" id="faq">
+    <div class="section-container">
+      <div class="section-header">
+        <span class="section-tag">FREQUENTLY ASKED QUESTIONS</span>
+        <h2 class="section-title">Common Questions</h2>
+      </div>
+
+      <div class="faq-grid">
+        <div class="faq-card">
+          <h3 class="faq-q">Do I need Python installed to run ZENITH?</h3>
+          <p class="faq-a">No! The Windows installer bundles a dedicated, high-performance embedded Python runtime with all compiled C++ OpenCV extensions and packages included. It runs right out of the box.</p>
+        </div>
+
+        <div class="faq-card">
+          <h3 class="faq-q">Are my face photos or voice recordings sent to the cloud?</h3>
+          <p class="faq-a">Never. All computer vision (Haar Cascade detection, LBPH training, and anti-spoofing) runs 100% offline on your CPU. Your biometric model is stored only on your local disk in <code>%APPDATA%\ZENITH</code>.</p>
+        </div>
+
+        <div class="faq-card">
+          <h3 class="faq-q">Can I use ZENITH if I don't have a webcam or microphone?</h3>
+          <p class="faq-a">Yes. ZENITH detects hardware availability automatically. If no camera is found, biometric login is bypassed into guest mode. If no microphone is found, interactive keyboard text mode is launched seamlessly.</p>
+        </div>
+
+        <div class="faq-card">
+          <h3 class="faq-q">Is the Groq or Gemini API key free?</h3>
+          <p class="faq-a">Yes. Both Groq (<a href="https://console.groq.com" target="_blank" rel="noopener">console.groq.com</a>) and Google Gemini (<a href="https://aistudio.google.com" target="_blank" rel="noopener">aistudio.google.com</a>) provide generous free tiers with no credit card required.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer-container">
+      <div class="footer-left">
+        <div class="footer-brand">
+          <span class="logo-symbol">⚡</span>
+          <span class="brand-name">ZENITH AI</span>
+        </div>
+        <p class="footer-copy">Autonomous Desktop Assistant for Windows. Open-source under the MIT License.</p>
+      </div>
+
+      <div class="footer-links">
+        <a href="https://github.com/Manikanta1216/ai-daemon" target="_blank" rel="noopener">GitHub Repository</a>
+        <a href="https://github.com/Manikanta1216/ai-daemon/releases" target="_blank" rel="noopener">Releases & Changelog</a>
+        <a href="https://github.com/Manikanta1216/ai-daemon/issues" target="_blank" rel="noopener">Report Issue</a>
+        <a href="https://github.com/Manikanta1216/ai-daemon/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="main.js"></script>
+</body>
+</html>
