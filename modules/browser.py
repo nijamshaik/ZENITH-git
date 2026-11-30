@@ -43,8 +43,10 @@ def open_website(url: str = None, app: str = None) -> str:
     if not url:
         return f"I don't know the URL for '{app or 'that'}'"
 
-    # Ensure url is a clean string
+    # Ensure url is a clean string and uses safe http/https scheme
     url = str(url).strip()
+    if not (url.lower().startswith("http://") or url.lower().startswith("https://")):
+        return f"Refusing non-HTTP URL: '{url}'"
 
     try:
         webbrowser.open(url)

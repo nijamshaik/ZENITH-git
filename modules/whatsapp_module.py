@@ -1,79 +1,101 @@
 """
-JARVIS AI — WhatsApp Module
-Handles WhatsApp messaging via pywhatkit.
+ZENITH AI — WhatsApp Module
+Handles WhatsApp messaging via pywhatkit with unified contact lookup
+and mandatory confirmation protection.
 """
 
-import logging
-
-logger = logging.getLogger("jarvis.modules.whatsapp")
-
-
 import json
+import logging
 import os
 import time
 
-try:
-    from config import CONTACTS_FILE
-    _CONTACTS_FILE = str(CONTACTS_FILE)
-except ImportError:
-    _CONTACTS_FILE = os.path.join(os.path.dirname(__file__), "contacts.json")
+logger = logging.getLogger("zenith.modules.whatsapp")
 
-def _load_contacts():
-    """Load contact mapping from JSON."""
-    if os.path.exists(_CONTACTS_FILE):
+
+def _load_contacts() -> dict:
+    """Load contact mapping from %APPDATA%\\ZENITH\\contacts.json."""
+    try:
+        from config import CONTACTS_FILE
+        contacts_file = str(CONTACTS_FILE)
+    except ImportError:
+        contacts_file = os.path.join(os.path.dirname(__file__), "contacts.json")
+
+    if os.path.exists(contacts_file):
         try:
-            with open(_CONTACTS_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+            with open(contacts_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
         except Exception:
             pass
     return {}
 
+
 def _resolve_contact(name: str) -> str:
-    """Convert name to phone number."""
+    """Resolve contact name to phone number from memory and contacts.json."""
+    if not name:
+        return ""
+    cleaned = name.strip()
+
+    # 1. Check unified memory contacts first
+    try:
+        from core.memory import get_memory
+        contact = get_memory().get_contact(cleaned)
+        if contact and contact.get("phone"):
+            return str(contact["phone"])
+    except Exception:
+        pass
+
+    # 2. Check contacts.json
     contacts = _load_contacts()
-    return contacts.get(name.lower(), name)
+    entry = contacts.get(cleaned.lower())
+    if isinstance(entry, dict) and entry.get("phone"):
+        return str(entry["phone"])
+    if isinstance(entry, str):
+        return entry
+
+    return cleaned
+
 
 def send_whatsapp(recipient: str, body: str = "", **kwargs) -> str:
-    """
-    Send a WhatsApp message with auto-send logic.
-    """
+    """Send a WhatsApp message via pywhatkit."""
     if not recipient:
         return "No recipient specified."
 
-    # Resolve contact name to number
-    phone = _resolve_contact(recipient)
-    
-    if not phone.startswith("+") and not phone.replace(" ", "").isdigit():
-        return f"I don't have a phone number for '{recipient}'."
+    phone = _resolve_contact(recipient).replace(" ", "").replace("-", "")
+
+    if not phone.startswith("+") and not phone.isdigit():
+        return f"I don't have a phone number saved for '{recipient}'."
 
     if not phone.startswith("+"):
-        phone = f"+91{phone}"
+        from config import DEFAULT_COUNTRY_CODE
+        prefix = DEFAULT_COUNTRY_CODE or "+91"
+        if not prefix.startswith("+"):
+            prefix = f"+{prefix}"
+        phone = f"{prefix}{phone}"
 
     try:
         import pywhatkit
         import pyautogui
-        
-        # Send message
-        pywhatkit.sendwhatmsg_instantly(phone, body, wait_time=8, tab_close=True)
-        
-        # Give it a moment to load and then hit enter (automation)
+
+        pywhatkit.sendwhatmsg_instantly(phone, body or "", wait_time=8, tab_close=True)
         time.sleep(2)
         pyautogui.press("enter")
-        
+
         logger.info(f"WhatsApp sent to {phone}")
         return f"WhatsApp message sent to {recipient}"
     except Exception as e:
         logger.error(f"WhatsApp error: {e}")
-        return f"Failed to send: {e}"
+        return f"Failed to send WhatsApp message: {e}"
 
 
-# Module capabilities
+# Module capabilities (sensitive — confirmation required per ZENITH security policy)
 CAPABILITIES = {
     "send_whatsapp": {
         "handler": lambda entities: send_whatsapp(
             recipient=entities.get("recipient", entities.get("contact", "")),
             body=entities.get("body", entities.get("message", "")),
         ),
-        "description": "Send an autonomous WhatsApp message",
+        "description": "Send a WhatsApp message",
+        "dangerous": True,
     },
 }

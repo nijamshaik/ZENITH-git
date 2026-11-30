@@ -1,5 +1,5 @@
 """
-JARVIS AI — Multi-Task Execution Engine
+ZENITH AI — Multi-Task Execution Engine
 Runs decomposed tasks sequentially, tracks status, and builds natural responses.
 """
 
@@ -7,7 +7,7 @@ import logging
 from typing import List
 from core.agent import Task
 
-logger = logging.getLogger("jarvis.task_runner")
+logger = logging.getLogger("zenith.task_runner")
 
 
 class TaskRunner:
@@ -38,9 +38,7 @@ class TaskRunner:
         return self._resolver
 
     def run(self, tasks: List[Task]) -> str:
-        """
-        Execute all tasks sequentially with real-time voice feedback.
-        """
+        """Execute all tasks sequentially with voice/console feedback."""
         if not tasks:
             return ""
 
@@ -48,14 +46,13 @@ class TaskRunner:
         from core.speech import speak
 
         for i, task in enumerate(tasks):
-            # Real-time feedback for significant tasks
             desc = self._describe_task(task)
             if i == 0:
                 speak(f"Starting your request. I will {desc} first.")
             elif task.action not in ("automation", "wait"):
                 speak(f"Next, I will {desc}.")
 
-            logger.info(f"Running task {i + 1}/{len(tasks)}: {task.action} → {task.target}")
+            logger.info(f"Running task {i + 1}/{len(tasks)}: {task.action} -> {task.target}")
             task.status = "running"
 
             try:
@@ -66,10 +63,9 @@ class TaskRunner:
             except Exception as e:
                 task.status = "failed"
                 task.result = f"Failed: {e}"
-                results.append(f"Failed to {self._describe_task(task)}")
+                results.append(f"Failed to {desc}")
                 speak(f"Sorry, I encountered an error while trying to {desc}.")
 
-        # Build final summary
         return self._build_response(tasks, results)
 
     def _execute_single_task(self, task: Task) -> str:
@@ -78,7 +74,6 @@ class TaskRunner:
         target = task.target
         params = task.params
 
-        # Build intent_data compatible with executor
         if action == "open_app":
             resolved = self.resolver(target)
             if resolved["type"] == "website":
@@ -93,7 +88,6 @@ class TaskRunner:
                     "entities": {"app": target},
                     "confidence": 0.95,
                 }
-
         elif action == "open_website":
             from core.app_resolver import resolve_website
             resolved = resolve_website(target)
@@ -109,98 +103,85 @@ class TaskRunner:
                     "entities": {"url": f"https://{target}", "app": target},
                     "confidence": 0.7,
                 }
-
         elif action == "send_message":
-            contact = params.get("contact", "")
-            message = params.get("message", "")
             intent_data = {
                 "intent": "send_whatsapp",
-                "entities": {"recipient": contact, "body": message},
+                "entities": {
+                    "recipient": params.get("contact", params.get("recipient", "")),
+                    "body": params.get("message", params.get("body", "")),
+                },
                 "confidence": 0.9,
             }
-
         elif action == "play_media":
             intent_data = {
                 "intent": "play_media",
-                "entities": {"query": params.get("query", "")},
+                "entities": {"query": params.get("query", target)},
                 "confidence": 0.9,
             }
-
         elif action == "search":
             intent_data = {
                 "intent": "search",
                 "entities": {
-                    "query": params.get("query", ""),
+                    "query": params.get("query", target),
                     "engine": params.get("engine", "google"),
                 },
                 "confidence": 0.9,
             }
-
         elif action == "chat":
             intent_data = {
                 "intent": "chat",
-                "entities": {"query": params.get("query", "")},
-                "confidence": 0.9,
-            }
-
-        elif action == "weather":
-            intent_data = {
-                "intent": "weather",
-                "entities": {"city": params.get("city", "")},
-                "confidence": 0.9,
-            }
-
-        elif action == "system_control":
-            intent_data = {
-                "intent": "system_control",
-                "entities": {"action": params.get("action", target)},
-                "confidence": 0.9,
-            }
-
-        elif action == "volume_control":
-            intent_data = {
-                "intent": "volume_control",
-                "entities": {"action": params.get("action", target)},
-                "confidence": 0.9,
-            }
-
-        elif action == "screenshot":
-            intent_data = {
-                "intent": "screenshot",
-                "entities": {},
-                "confidence": 0.95,
-            }
-
-        elif action == "get_info":
-            intent_data = {
-                "intent": "get_info",
                 "entities": {"query": params.get("query", target)},
                 "confidence": 0.9,
             }
-
-        elif action == "send_email":
+        elif action == "weather":
             intent_data = {
-                "intent": "send_email",
-                "entities": params,
+                "intent": "weather",
+                "entities": {"city": params.get("city", target)},
                 "confidence": 0.9,
             }
-
-        elif action == "file_operation":
+        elif action == "system_control":
+            sub_action = params.get("action", target)
+            if sub_action == "kill_process":
+                intent_data = {
+                    "intent": "kill_process",
+                    "entities": {"target": params.get("target", target)},
+                    "confidence": 0.9,
+                }
+            elif sub_action == "volume":
+                intent_data = {
+                    "intent": "volume_control",
+                    "entities": {"action": params.get("target", "volume_up")},
+                    "confidence": 0.9,
+                }
+            elif sub_action == "brightness":
+                intent_data = {
+                    "intent": "brightness",
+                    "entities": {"level": params.get("target", "50")},
+                    "confidence": 0.9,
+                }
+            else:
+                intent_data = {
+                    "intent": "system_control",
+                    "entities": {"action": sub_action, "target": params.get("target", "")},
+                    "confidence": 0.9,
+                }
+        elif action in (
+            "volume_control", "kill_process", "brightness", "set_timer",
+            "ocr", "clipboard", "window_control", "get_info", "send_email",
+            "file_operation", "automation",
+        ):
             intent_data = {
-                "intent": "file_operation",
-                "entities": params,
+                "intent": action,
+                "entities": params if params else {"target": target},
                 "confidence": 0.9,
             }
-
-        elif action == "automation":
+        elif action in ("screenshot", "capture_photo", "open_camera"):
             intent_data = {
-                "intent": "automation",
-                "entities": params,
+                "intent": action,
+                "entities": {},
                 "confidence": 0.95,
             }
-
         else:
-            # Unknown action — try as chat
             intent_data = {
                 "intent": "chat",
                 "entities": {"query": f"{action} {target} {params}".strip()},
@@ -220,27 +201,23 @@ class TaskRunner:
             "chat": "respond to your question",
             "weather": "get the weather",
             "system_control": f"{task.params.get('action', 'control')} the system",
+            "kill_process": f"close {task.params.get('target', task.target)}",
             "screenshot": "take a screenshot",
+            "ocr": "extract text with OCR",
         }
-        return descriptions.get(task.action, task.action)
+        return descriptions.get(task.action, task.action.replace("_", " "))
 
     def _build_response(self, tasks: List[Task], results: List[str]) -> str:
-        """
-        Build a single natural language response from multiple task results.
-        Concise for long automation workflows.
-        """
+        """Build a single natural language response from multiple task results."""
         if len(tasks) > 3:
-            # Check if it's mostly automation
             automation_tasks = [t for t in tasks if t.action == "automation"]
             if len(automation_tasks) > len(tasks) / 2:
-                # Return a high-level summary
                 main_task = tasks[0].target or tasks[0].action
                 return f"Automation workflow for {main_task} completed successfully."
 
         if len(results) == 1:
             return results[0]
 
-        # Filter out "Done", "Waited", "Pressed" etc. for cleaner speech
         silent_results = ["Done.", "Waited", "Pressed:", "Typed:", "Focused window:"]
         meaningful = []
         for r in results:
@@ -252,11 +229,9 @@ class TaskRunner:
 
         if not meaningful:
             return "Workflow completed."
-
         if len(meaningful) == 1:
             return meaningful[0]
 
-        # Join naturally
         parts = meaningful[:-1]
         last = meaningful[-1]
         return ", ".join(parts) + f", and {last.lower() if last[0].isupper() else last}"
@@ -274,3 +249,9 @@ def get_task_runner() -> TaskRunner:
     if _runner is None:
         _runner = TaskRunner()
     return _runner
+
+
+def reset_task_runner() -> None:
+    """Reset cached task runner singleton."""
+    global _runner
+    _runner = None

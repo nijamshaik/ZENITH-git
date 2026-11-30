@@ -1,91 +1,133 @@
-name: Build and Release ZENITH Windows Installer
+name: Test, build, and release ZENITH
 
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    name: Build Standalone Windows App & Installer
     runs-on: windows-latest
-
     permissions:
       contents: write
 
     steps:
-      - name: Checkout repository
+      - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.10
+      - name: Scan for committed secrets
+        uses: gitleaks/gitleaks-action@v2
+
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
-          cache: 'pip'
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
 
-      - name: Install Inno Setup
-        run: |
-          choco install innosetup --no-progress -y
-
-      - name: Install dependencies
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
 
-      - name: Verify build environment
+      - name: Check syntax and lint
         run: |
-          python -c "import cv2, pyttsx3, speech_recognition, win32gui, PIL; print('All core modules imported successfully!')"
-          pyinstaller --version
-          iscc /?
+          python -m compileall -q ai core modules security config.py jarvis.py setup_wizard.py tests
+          ruff check --select E9,F63,F7,F82 ai core modules security config.py jarvis.py setup_wizard.py tests
 
-      - name: Build PyInstaller bundle (onedir)
+      - name: Run unit tests
+        run: python -m pytest -q
+
+      - name: Audit declared runtime dependencies
+        run: pip-audit -r requirements.txt
+
+      - name: Check source contents before packaging
+        shell: pwsh
         run: |
+          $forbidden = git ls-files | Where-Object {
+            $_ -match '(^|[\\/])\.env$' -or $_ -match '(^|[\\/])venv_new([\\/]|$)'
+          }
+          if ($forbidden) {
+            throw "Refusing to package local secrets or venv_new: $($forbidden -join ', ')"
+          }
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Windows application
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $env:ZENITH_VERSION = "${{ github.ref_name }}".TrimStart("v")
+          } else {
+            $env:ZENITH_VERSION = "0.0.0-dev.${{ github.run_number }}"
+          }
           pyinstaller ZENITH.spec --clean --noconfirm
+          if (-not (Test-Path "dist\ZENITH\ZENITH.exe")) {
+            throw "PyInstaller did not create dist\ZENITH\ZENITH.exe"
+          }
+          $isccPath = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $isccPath) {
+            $candidates = @(
+              (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+              (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+            )
+            $isccPath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $isccPath) {
+            throw "Inno Setup compiler (ISCC.exe) was not found"
+          }
+          & $isccPath installer.iss
+          $installer = "dist\installer\ZENITH-Setup-v$($env:ZENITH_VERSION).exe"
+          if (-not (Test-Path $installer)) {
+            throw "Inno Setup did not create $installer"
+          }
+          "ZENITH_VERSION=$env:ZENITH_VERSION" >> $env:GITHUB_ENV
 
-      - name: Verify PyInstaller binary
+      - name: Package clean distributions and checksums
+        shell: pwsh
         run: |
-          if (!(Test-Path "dist\ZENITH\ZENITH.exe")) {
-            throw "ZENITH.exe not found in dist\ZENITH directory!"
+          $releaseDir = "dist\release-assets"
+          New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+
+          $unsafe = Get-ChildItem "dist\ZENITH" -Force -Recurse | Where-Object {
+            $_.Name -eq ".env" -or $_.Name -eq "venv_new"
+          }
+          if ($unsafe) {
+            throw "The application bundle contains a forbidden local file or environment: $($unsafe.FullName -join ', ')"
           }
 
-      - name: Compile Inno Setup installer
-        run: |
-          iscc installer.iss
+          Copy-Item "dist\installer\ZENITH-Setup-v$env:ZENITH_VERSION.exe" $releaseDir
+          Compress-Archive -Path "dist\ZENITH\*" -DestinationPath "$releaseDir\ZENITH-Windows-x64.zip"
+          $sourceArchive = "$releaseDir\ZENITH-source-$env:ZENITH_VERSION.zip"
+          git archive --format=zip "--output=$sourceArchive" HEAD
 
-      - name: Verify installer output
-        run: |
-          $installer = Get-ChildItem -Path "dist\installer" -Filter "*.exe" | Select-Object -First 1
-          if (-not $installer) {
-            throw "Installer binary was not created in dist\installer!"
+          $files = Get-ChildItem $releaseDir -File | Sort-Object Name
+          $checksums = foreach ($file in $files) {
+            $hash = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
           }
-          Write-Host "Created installer: $($installer.FullName) ($([math]::Round($installer.Length / 1MB, 2)) MB)"
+          $checksums | Set-Content -Encoding ascii "$releaseDir\SHA256SUMS.txt"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ZENITH-Windows-Installer
-          path: dist/installer/*.exe
+          name: ZENITH-${{ github.run_number }}
+          path: dist/release-assets/*
+          if-no-files-found: error
           retention-days: 14
 
-      - name: Create GitHub Release
+      - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/installer/*.exe
+          files: dist/release-assets/*
+          generate_release_notes: true
           draft: false
           prerelease: false
-          generate_release_notes: true
-          body: |
-            ## 🚀 ZENITH AI Assistant — Official Windows Release
-            
-            ### Quick Installation:
-            1. Download `ZENITH-Setup-v2.0.exe` below.
-            2. Run the installer and follow the setup wizard prompts.
-            3. If prompted by Windows Defender SmartScreen, click **"More info"** → **"Run anyway"**.
-            4. Launch ZENITH from your Desktop or Start Menu!
-            
-            ### Requirements:
-            - Windows 10 or 11 (64-bit)
-            - Webcam & Microphone
-            - Free Groq or Gemini API Key (guided by first-run setup)

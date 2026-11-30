@@ -142,11 +142,17 @@ def _get_recognizer():
 
     with _face_lock:
         if _recognizer is None:
+            if not hasattr(cv2, "face") or not hasattr(cv2.face, "LBPHFaceRecognizer_create"):
+                raise RuntimeError(
+                    "OpenCV contrib module 'cv2.face' is unavailable. "
+                    "Install 'opencv-contrib-python'."
+                )
+
             if not os.path.exists(_TRAINER_PATH):
                 logger.error(f"Trainer model not found: {_TRAINER_PATH}")
                 raise FileNotFoundError(
                     f"Face model not found at {_TRAINER_PATH}. "
-                    "Run 'Face Recognition/Model Trainer.py' first."
+                    "Enroll your face using '--register-face' or the Setup Wizard."
                 )
 
             _recognizer = cv2.face.LBPHFaceRecognizer_create()
@@ -668,7 +674,7 @@ def authenticate() -> dict:
             # Show HUD
             prog = 0.5 + (attempt / attempts * 0.5)
             hud_frame = _draw_hud(frame.copy(), faces, current_user, prog)
-            cv2.imshow("JARVIS AUTHENTICATION", hud_frame)
+            cv2.imshow("ZENITH AUTHENTICATION", hud_frame)
             cv2.waitKey(1)
             time.sleep(0.05)
 
@@ -677,21 +683,22 @@ def authenticate() -> dict:
         # Step 3: Analysis
         recognized_votes = [v for v in all_votes if v["confidence_raw"] < _CONFIDENCE_THRESHOLD]
         
-        if len(recognized_votes) > len(all_votes) / 2:
+        if all_votes and len(recognized_votes) > len(all_votes) / 2:
             from collections import Counter
             user_counts = Counter(v["user_id"] for v in recognized_votes)
             primary_id, _ = user_counts.most_common(1)[0]
             primary_name = get_user_name(primary_id)
             
             # Show success in HUD for a moment
+            last_frame = all_votes[-1]["frame"]
+            last_rect = all_votes[-1]["rect"]
             for _ in range(15):
-                ret, frame = cap.read() # Might be black since cap is released, but we can use last frame
-                if not ret: frame = all_votes[-1]["frame"]
-                hud_frame = _draw_hud(frame.copy(), [all_votes[-1]["rect"]], "ACCESS GRANTED", 1.0, primary_name)
-                cv2.imshow("JARVIS AUTHENTICATION", hud_frame)
+                hud_frame = _draw_hud(last_frame.copy(), [last_rect], "ACCESS GRANTED", 1.0, primary_name)
+                cv2.imshow("ZENITH AUTHENTICATION", hud_frame)
                 cv2.waitKey(50)
             
-            cv2.destroyWindow("JARVIS AUTHENTICATION")
+            cv2.destroyWindow("ZENITH AUTHENTICATION")
+            cv2.waitKey(1)
             return {
                 "authenticated": True,
                 "user": primary_name,
@@ -699,14 +706,14 @@ def authenticate() -> dict:
             }
         else:
             # Show failure
+            fail_frame = all_votes[-1]["frame"] if all_votes else np.zeros((480, 640, 3), dtype=np.uint8)
             for _ in range(15):
-                ret, frame = cap.read()
-                if not ret: frame = all_votes[-1]["frame"] if all_votes else np.zeros((480, 640, 3), dtype=np.uint8)
-                hud_frame = _draw_hud(frame.copy(), [], "ACCESS DENIED", 1.0)
-                cv2.imshow("JARVIS AUTHENTICATION", hud_frame)
+                hud_frame = _draw_hud(fail_frame.copy(), [], "ACCESS DENIED", 1.0)
+                cv2.imshow("ZENITH AUTHENTICATION", hud_frame)
                 cv2.waitKey(50)
                 
-            cv2.destroyWindow("JARVIS AUTHENTICATION")
+            cv2.destroyWindow("ZENITH AUTHENTICATION")
+            cv2.waitKey(1)
             return {"authenticated": False, "reason": "Unknown face"}
 
 
@@ -776,8 +783,8 @@ def live_register_face(name: str) -> bool:
     count = 0
     start_time = time.time()
     
-    cv2.namedWindow("JARVIS REGISTRATION", cv2.WINDOW_AUTOSIZE)
-    cv2.moveWindow("JARVIS REGISTRATION", 100, 100)
+    cv2.namedWindow("ZENITH REGISTRATION", cv2.WINDOW_AUTOSIZE)
+    cv2.moveWindow("ZENITH REGISTRATION", 100, 100)
 
     while count < 30 and (time.time() - start_time) < 60:
         ret, frame = cap.read()
@@ -794,13 +801,14 @@ def live_register_face(name: str) -> bool:
         # Show HUD
         prog = count / 30.0
         hud_frame = _draw_hud(frame.copy(), faces, f"CAPTURING SAMPLES ({count}/30)", prog, name)
-        cv2.imshow("JARVIS REGISTRATION", hud_frame)
+        cv2.imshow("ZENITH REGISTRATION", hud_frame)
         
         if cv2.waitKey(1) & 0xFF == ord('q'): break
         time.sleep(0.05)
 
     cap.release()
-    cv2.destroyWindow("JARVIS REGISTRATION")
+    cv2.destroyWindow("ZENITH REGISTRATION")
+    cv2.waitKey(1)
     
     if count >= 20:
         # Update user mapping

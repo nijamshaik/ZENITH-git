@@ -1,215 +1,137 @@
-# ⚡ ZENITH AI ASSISTANT
+# ZENITH
 
-> **Autonomous Windows Desktop AI Assistant with Biometric Face Authentication, Dynamic Desktop Automation, and Multi-LLM Intelligence.**
+ZENITH is a Windows desktop assistant that accepts voice or typed commands, routes requests through local intent handling and optional LLM providers, and can operate supported desktop, browser, messaging, and OCR features.
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?logo=windows)](https://microsoft.com)
-[![Python](https://img.shields.io/badge/Python-3.9%20%7C%203.10%20%7C%203.11-3776AB?logo=python)](https://python.org)
-[![Computer Vision](https://img.shields.io/badge/OpenCV-Biometric%20LBPH-5C3EE8?logo=opencv)](https://opencv.org)
-[![LLM Engine](https://img.shields.io/badge/LLM-Groq%20%7C%20Gemini-orange)](https://groq.com)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+## Proposal alignment
 
----
+The proposal document was not present in the workspace during this update. This mapping is based on the feature and module descriptions supplied with the request; confirm exact naming against the proposal before treating it as a formal traceability matrix.
 
-## 📖 Overview
+| Feature area | Current implementation |
+|---|---|
+| Face access gate and enrollment | `security/auth.py`, `face_recognition_module.py`, `modules/face_monitor_module.py` |
+| Voice command input | `core/speech.py`, `jarvis.py` |
+| Typed command input | `jarvis.py --text`, `core/brain.py` |
+| Speech recognition and speech output | `core/speech.py` (SpeechRecognition/PyAudio and configured TTS backends) |
+| Intent classification | `core/intent_classifier.py` |
+| LLM provider routing and offline fallback | `ai/llm_client.py`, `core/ai_router.py` |
+| Multi-step task planning and execution | `core/agent.py`, `core/task_runner.py`, `core/executor.py` |
+| Session and persistent memory | `core/memory.py` |
+| Desktop, browser, system, and media actions | `modules/automation_module.py`, `modules/browser.py`, `modules/system_module.py`, `modules/media_module.py` |
+| Email, WhatsApp, OCR, and camera workflows | `modules/email_module.py`, `modules/whatsapp_module.py`, `modules/ocr_module.py`, `OCR.py` |
 
-**ZENITH** is an enterprise-grade, privacy-centric AI desktop assistant engineered specifically for Windows. It combines local computer vision, voice interaction, intelligent intent routing, and dynamic desktop automation into a seamless experience.
+The corresponding eight implementation groupings are: application/setup, face authentication/security, speech I/O, orchestration/routing, LLM providers, memory, desktop/web/media automation, and communications/vision. Features that depend on external hardware, credentials, or programs are optional and report unavailable dependencies rather than being bundled as services.
 
-All user data (biometric face models, conversation memory, intruder logs, and settings) is stored securely in each user's `%APPDATA%\ZENITH` directory. No personal information or models are ever hardcoded or saved inside the application folder, making ZENITH 100% portable and multi-user ready.
+## Security behavior
 
----
+- Face authentication is enabled by default and gates assistant commands when a face profile is enrolled. If authentication is enabled but no face is enrolled, ZENITH asks to enroll and does not continue as an unauthenticated guest.
+- Face data, settings, memory, contacts, and logs are stored under `%APPDATA%\ZENITH` on Windows. API credentials in `settings.json` are plaintext; protect the Windows user account and do not share that folder.
+- The executor only dispatches registered, allow-listed intents. Email, WhatsApp, system-control, file-operation, process-termination, face-reset, and GUI-automation actions require explicit confirmation by default.
+- `--no-auth` bypasses the face gate for that run. Use it only when you intentionally accept that reduced protection.
+- ZENITH can only constrain actions routed through its executor. Do not treat face recognition or the action allow-list as a substitute for operating-system account security.
 
-## ✨ Key Features
+## System requirements
 
-- **Biometric Face Login**: Local offline OpenCV LBPH facial recognition with interactive **anti-spoofing liveness challenge** (head turn / tilt detection) to prevent photo attacks.
-- **Multi-LLM Intelligence**: Powered by **Groq** (`llama-3.3-70b-versatile`, ultra-low latency) or **Google Gemini** (`gemini-2.0-flash`). Full offline fallback when no internet connection is available.
-- **Dynamic Desktop Automation**: Launch applications (VS Code, Chrome, Git Bash, Slack, Spotify, etc.), control system power, adjust volume/brightness, capture screenshots, and automate web tasks.
-- **Natural Voice & Text Modes**: Voice interaction with pyttsx3, Windows SAPI, or Edge-TTS, with automatic graceful fallback to keyboard text mode if no microphone is detected.
-- **First-Run Setup Wizard**: Modern dark-theme Tkinter GUI to configure user preferences, validate API keys in real time, and enroll faces without manual file editing.
-- **Zero Hardcoded Paths**: Complete path portability across any Windows PC.
+- Windows 10 or 11, 64-bit.
+- For the installer or portable package: no Python installation is required. The Microsoft Visual C++ 2015–2022 runtime may be required by OpenCV.
+- For source installation: Python 3.11 or newer and `pip`.
+- Camera required for face enrollment and verification; microphone required for voice input. Use text mode when no microphone is available.
+- Tesseract-OCR is an optional system installation for OCR. It is not bundled.
+- An API key is optional. Without one, local commands and the offline conversational fallback remain available.
 
----
+## Install a published release
 
-## 🏗️ Architecture Diagram
+1. Open the [ZENITH GitHub Releases](https://github.com/nijamshaik/ZENITH-git/releases) page and download either `ZENITH-Setup-v<version>.exe` or `ZENITH-Windows-x64.zip`, plus `SHA256SUMS.txt`.
+2. Verify the download in PowerShell:
 
-```mermaid
-flowchart TD
-    subgraph UI ["User Interface Layer"]
-        A1[Voice Input / Microphone]
-        A2[Keyboard / Text Mode]
-        A3[Webcam / Biometrics]
-        A4[Tkinter Setup Wizard]
-    end
+   ```powershell
+   Get-FileHash .\ZENITH-Setup-v<version>.exe -Algorithm SHA256
+   ```
 
-    subgraph Security ["Security & Perception"]
-        B1[Haar Cascade Detection]
-        B2[Anti-Spoofing Liveness Check]
-        B3[LBPH Face Recognizer]
-        B4[Session & Intruders Handler]
-    end
+   Compare the hash with the matching line in `SHA256SUMS.txt`.
+3. Run the installer and launch ZENITH from the Start Menu or Desktop. For the portable option, extract the ZIP and run `ZENITH.exe`.
+4. On first launch, complete the setup wizard. Choose Groq, Gemini, or an OpenAI-compatible provider and enter your own key if you want LLM features. The key is stored in `%APPDATA%\ZENITH\settings.json`.
+5. Enroll a face in the wizard or when prompted at startup. If you do not have a camera, disable face authentication in setup and use the explicit text mode as needed.
 
-    subgraph Core ["Orchestration Core"]
-        C1[Speech Engine pyttsx3/SAPI]
-        C2[Jarvis Brain Orchestrator]
-        C3[Intent Classifier & AI Router]
-        C4[Dual-Layer Memory Short/Long]
-    end
+The release installer is unsigned; Windows SmartScreen may show a warning. Verify its SHA256 checksum before running it.
 
-    subgraph AI ["AI Intelligence Layer"]
-        D1[Groq Cloud LLM]
-        D2[Google Gemini Flash]
-        D3[Offline Rule Knowledge Engine]
-    end
+## Configure with `.env` (optional)
 
-    subgraph Desktop ["Windows System Automation"]
-        E1[App Resolver GitBash/Chrome/etc]
-        E2[Tesseract OCR Engine]
-        E3[System Power / Audio / Media]
-        E4[PyAutoGUI & Win32 Controls]
-    end
+The setup wizard is the recommended option. For source installations, copy `.env.example` to `.env` and set the provider and credentials there; do not edit Python source files or commit `.env`.
 
-    subgraph Storage ["AppData Roaming Storage"]
-        F1[%APPDATA%/ZENITH/settings.json]
-        F2[%APPDATA%/ZENITH/trainer.yml]
-        F3[%APPDATA%/ZENITH/memory/]
-        F4[%APPDATA%/ZENITH/logs/zenith.log]
-    end
+Supported settings include:
 
-    A1 --> C1
-    A2 --> C2
-    A3 --> B1 --> B2 --> B3 --> B4 --> C2
-    A4 --> F1
-    C2 --> C3
-    C3 --> D1 & D2 & D3
-    C3 --> E1 & E2 & E3 & E4
-    C2 --> C4 --> F3
-    B3 --> F2
-    C2 --> F4
-```
+- `LLM_PROVIDER`: `groq`, `gemini`, or `openai`.
+- `GROQ_API_KEY`, `GEMINI_API_KEY`, or `OPENAI_API_KEY`.
+- `OPENAI_BASE_URL` and `OPENAI_MODEL` for OpenAI-compatible services.
+- `FACE_AUTH_ENABLED`, `FACE_SESSION_DURATION_MINUTES`, and `REQUIRE_CONFIRMATION_FOR_DANGEROUS`.
+- Optional SMTP settings for email actions.
 
----
+Settings saved by the wizard in `%APPDATA%\ZENITH\settings.json` take precedence over `.env`. Keep API keys private.
 
-## 🚀 Installation & Running
-
-You can use ZENITH via three convenient methods:
-
-### Option 1: Windows Installer (Recommended for Users)
-1. Download `ZENITH-Setup-v2.0.exe` from the latest GitHub Release.
-2. Run the installer and choose whether to create desktop & startup shortcuts.
-> [!NOTE]
-> **Windows Defender SmartScreen Notice**: Because this installer is freshly built without an expensive enterprise certificate, Windows SmartScreen may show an alert saying *"Windows protected your PC"*.
-> Click **"More info"** and then select **"Run anyway"** to continue installation.
-3. Launch ZENITH from your Desktop or Start Menu!
-4. On first launch, the **ZENITH Setup Wizard** will guide you through API key selection and optional face enrollment.
-
-### Option 2: Portable Distribution
-1. Download and extract the standalone `ZENITH` folder to any location on your PC.
-2. Double-click `ZENITH.exe` to run. (No Python or pip required).
-
-### Option 3: Run from Source (Developers)
-
-#### Prerequisites:
-- Windows 10 or 11
-- Python 3.9, 3.10, or 3.11
-- Microsoft Visual C++ 2015-2022 Redistributable ([Download](https://aka.ms/vs/17/release/vc_redist.x64.exe))
+## Run from source
 
 ```powershell
-# 1. Clone repository
-git clone https://github.com/Manikanta1216/ai-daemon.git
-cd ai-daemon
-
-# 2. Create virtual environment
-python -m venv venv
-venv\Scripts\activate
-
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Launch ZENITH
+git clone https://github.com/nijamshaik/ZENITH-git.git
+cd ZENITH-git
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 python jarvis.py
 ```
 
----
-
-## 🛠️ First-Run Configuration
-
-When ZENITH launches for the first time, it automatically opens the **Setup Wizard**:
-
-1. **User Profile**: Enter your name, city (for weather forecasts), and preferred wake word (`jarvis` or `zenith`).
-2. **AI Provider**:
-   - **Groq (Recommended)**: Get a free API key at [console.groq.com/keys](https://console.groq.com/keys).
-   - **Google Gemini**: Get a free API key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
-   - Click **Validate Key** to test connectivity and model readiness before proceeding.
-3. **Face Registration**:
-   - Check **Enable Face Login on Startup**.
-   - Click **Register Face from Webcam**.
-   - Look at the camera while the system captures 30 biometric samples and trains the local LBPH recognizer.
-4. Click **Save & Launch ZENITH**.
-
-Settings are saved to `%APPDATA%\ZENITH\settings.json`.
-
----
-
-## 🎯 CLI Commands & Flags
+For development and tests:
 
 ```powershell
-python jarvis.py                  # Normal voice daemon + face auth
-python jarvis.py --setup          # Re-open the Setup Wizard GUI
-python jarvis.py --register-face  # Re-enroll face from webcam
-python jarvis.py --reset-face     # Clear all biometric and face data
-python jarvis.py --text           # Interactive text command mode (no microphone)
-python jarvis.py --no-auth        # Bypass biometric face authentication
-python jarvis.py --no-gui         # Run terminal-based setup wizard
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+ruff check --select E9,F63,F7,F82 ai core modules security config.py jarvis.py setup_wizard.py tests
 ```
 
----
+## First-run checks and commands
 
-## 🗣️ Voice Commands Reference
-
-| Category | Example Voice Commands | Action |
-| :--- | :--- | :--- |
-| **App Launching** | *"Open VS Code"*, *"Open Chrome"*, *"Launch Spotify"* | Opens desktop app via fuzzy matching |
-| **Web Browsing** | *"Search Google for quantum computing"*, *"Search YouTube for lo-fi"* | Opens query in default browser |
-| **System Control** | *"Lock workstation"*, *"Sleep"*, *"Volume up"*, *"Mute"* | Controls Windows system states |
-| **Information** | *"What's the weather in Tokyo?"*, *"What time is it?"*, *"Tell me a joke"* | Real-time weather and system info |
-| **Productivity** | *"Take screenshot"*, *"Create folder Reports"*, *"Check battery"* | Executes OS file/media automation |
-| **Biometrics** | *"Re-register face"*, *"Reset face data"*, *"Open settings"* | Triggers setup and biometric management |
-| **Exit** | *"Goodbye"*, *"Exit"*, *"Quit"* | Shuts down the assistant safely |
-
----
-
-## 📂 Data Storage Architecture
-
-ZENITH adheres to Microsoft Windows application guidelines. Application assets remain read-only in the installation folder, while all user data is isolated in `%APPDATA%\ZENITH`:
-
-```text
-%APPDATA%\ZENITH\
-├── settings.json       # User settings & API keys (overrides .env)
-├── users.json          # ID-to-name biometric mapping
-├── contacts.json       # WhatsApp / communication contacts
-├── logs\
-│   └── zenith.log      # Centralized rotating application log (max 5MB)
-├── trainer\
-│   └── trainer.yml     # Trained OpenCV LBPH biometric model
-├── samples\            # Temporary face training samples
-├── registered_faces\   # User face snapshots
-├── intruders\          # Security snapshots of failed login attempts
-└── memory\
-    ├── short_term.json # Session interaction buffer
-    └── long_term.json  # Long-term knowledge graph
+```powershell
+python jarvis.py --setup           # Open setup again
+python jarvis.py --check           # Check dependencies and configuration
+python jarvis.py --check-hardware  # Also probe camera and microphone
+python jarvis.py --text            # Type commands instead of using a microphone
+python jarvis.py --register-face   # Enroll or replace a face profile
+python jarvis.py --reset-face      # Type RESET when prompted to remove biometric data
+python jarvis.py --no-auth         # Explicitly bypass face authentication
 ```
 
----
+Example requests include:
 
-## 🔍 Troubleshooting & Graceful Fallbacks
+- “Open Notepad” or “Open Chrome”
+- “Search the web for …”
+- “Take a screenshot” or “Read text on screen” (OCR needs Tesseract)
+- “Set a timer for 60 seconds”
+- “Send an email to …” or “Send a WhatsApp message to …” (confirmation required)
+- “Lock the workstation” or “Restart” (confirmation required)
+- “Remember that …” and “What do you remember?”
 
-- **Camera Not Found / Disconnected**: If face authentication is enabled but the camera is disconnected, ZENITH logs the error and falls back to limited voice/guest mode without crashing.
-- **Microphone Unavailable**: If no microphone or PyAudio device is detected, ZENITH automatically activates keyboard text mode (`You >`).
-- **Offline / No Internet**: Local app launching, system power commands, volume controls, and offline conversational responses remain functional.
-- **Invalid API Key**: Use `python jarvis.py --setup` to re-enter and validate your API key.
-- **Reset All Face Data**: Run `python jarvis.py --reset-face` to wipe corrupted models and start fresh.
+Email requires SMTP configuration. WhatsApp actions require the configured WhatsApp workflow and may open a browser. ZENITH will ask for confirmation before carrying out sensitive sends or changes.
 
----
+## Troubleshooting
 
-## 📜 License
+- **Face login fails:** check camera permission, lighting, and the enrolled profile. Use `python jarvis.py --check-hardware`; do not disable authentication unless you accept the security impact.
+- **No microphone:** start with `python jarvis.py --text`.
+- **OCR unavailable:** install Tesseract-OCR separately, then run `python jarvis.py --check`.
+- **LLM unavailable:** check the selected provider/key with `python jarvis.py --setup`. Local capabilities remain usable without an API key.
+- **Windows blocks an unsigned installer:** verify the SHA256 checksum, then follow your organization’s software policy before deciding whether to run it.
+- **Need to reset biometrics:** run `python jarvis.py --reset-face`; this removes the enrolled face data.
 
-Distributed under the MIT License. See [LICENSE](LICENSE) for more details.
+## Build and release
+
+For a local Windows build, install `requirements-dev.txt` and Inno Setup 6, then run:
+
+```powershell
+.\build.ps1 -SkipInstaller  # Build portable dist\ZENITH only
+.\build.ps1                 # Build portable app and Inno Setup installer
+```
+
+Pushing a version tag such as `v2.1.0` runs `.github/workflows/build-release.yml`. It scans for committed secrets, compiles and lints the Python sources, runs unit tests and `pip-audit`, builds the Windows application and installer, creates source and portable ZIP archives, writes SHA256 checksums, and publishes the files with generated release notes. Manual workflow runs create downloadable build artifacts but do not publish a release.
+
+## License
+
+ZENITH is distributed under the MIT License. See [LICENSE](LICENSE).

@@ -67,13 +67,17 @@ def _monitor_loop():
     # ─────────────────────────────────────
     # WINDOW SETUP
     # ─────────────────────────────────────
-    window_name = "JARVIS MONITOR"
+    window_name = "ZENITH MONITOR"
 
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(window_name, 320, 480)
     cv2.moveWindow(window_name, 10, 10)
 
     memory = get_memory()
+    try:
+        from config import FACE_CONFIDENCE_THRESHOLD
+    except ImportError:
+        FACE_CONFIDENCE_THRESHOLD = 65
 
     # ─────────────────────────────────────
     # MAIN LOOP
@@ -132,7 +136,7 @@ def _monitor_loop():
 
                         user_id, conf = recognizer.predict(roi)
 
-                        if conf < 65:
+                        if conf < FACE_CONFIDENCE_THRESHOLD:
 
                             best_name = USER_NAMES.get(
                                 user_id,

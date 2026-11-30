@@ -1,37 +1,40 @@
 # ============================================
-# ZENITH AI — Production Dependencies (Windows)
+# ZENITH AI — Production Dependencies (Python 3.11+)
+# Platform Notes (Windows 10/11):
+#   - PyAudio may require prebuilt wheels on newer Python versions
+#     (or install via `pipwin install pyaudio` / Windows Build Tools).
+#   - OCR features require Tesseract-OCR installed on the OS.
+#   - opencv-contrib-python provides cv2.face (LBPH recognizer).
 # ============================================
 
 # --- Core Speech & Audio ---
 pyttsx3>=2.90
 SpeechRecognition>=3.8.1
-PyAudio>=0.2.11
-pywin32>=306
+PyAudio>=0.2.11; platform_system == "Windows"
+pywin32>=306; platform_system == "Windows"
 
 # --- Computer Vision & Biometrics ---
-opencv-contrib-python>=4.8.0.76
+opencv-contrib-python>=4.8.0.76,<4.12
 numpy>=1.24.0,<2.0.0
-Pillow>=10.0.0
+Pillow>=13.0.0
 
-# --- System Automation ---
+# --- System & Desktop Automation ---
 PyAutoGUI>=0.9.53
 PyGetWindow>=0.0.9
 psutil>=5.8.0
 pyperclip>=1.8.2
+pywinauto>=0.6.8; platform_system == "Windows"
 
-# --- Web & API ---
-requests>=2.31.0
-groq>=0.4.0
+# --- Web & LLM APIs ---
+requests>=2.33.0
+urllib3>=2.8.0
 google-generativeai>=0.4.0
-python-dotenv>=1.0.0
+python-dotenv>=1.2.2
 beautifulsoup4>=4.10.0
+soupsieve>=3.0.2
 wikipedia>=1.4.0
 
-# --- Modules ---
+# --- Messaging, Media & OCR ---
 pywhatkit>=5.4
 pyjokes>=0.6.0
-pytube>=15.0.0
 pytesseract>=0.3.10
-
-# --- Packaging & Distribution (Build time) ---
-pyinstaller>=6.0.0

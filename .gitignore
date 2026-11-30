@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.so
+*.egg-info/
+.eggs/
 
 # Python Virtual Environments
 venv*/
@@ -17,17 +19,22 @@ venv.bak/
 .env.*
 !.env.example
 
-# Distribution / PyInstaller build outputs
+# Distribution / PyInstaller / Wheel build outputs
 build/
 dist/
 *.manifest
 *.spec
 !ZENITH.spec
-
-# Wheels & Installer packages
 *.whl
+*.tar.gz
 Output/
 *.exe
+
+# Testing & linting caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
 # User data, models, and personal files
 users.json
@@ -41,6 +48,8 @@ demo.txt
 today.txt
 models_list.txt
 PyWhatKit_DB.txt
+screenshot_*.png
+photo_*.jpg
 
 # Runtime state directories
 logs/
@@ -48,6 +57,8 @@ logs/
 intruders/
 registered_faces/
 samples/
+screenshots/
+captures/
 memory/*.json
 !memory/.gitkeep
 
@@ -57,6 +68,4 @@ memory/*.json
 *.swp
 *.swo
 Thumbs.db
-Desktop.ini.env
-.env.*
-!.env.example
+Desktop.ini

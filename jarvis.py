@@ -17,13 +17,14 @@ Usage:
     python jarvis.py --no-auth        # Skip face authentication
     python jarvis.py --text           # Text input mode (no microphone)
     python jarvis.py --no-gui         # Text-based CLI setup fallback
+    python jarvis.py --check          # Run system & dependency diagnostics
 """
 
 import argparse
 import logging
 import os
-import sys
 import re
+import sys
 from logging.handlers import RotatingFileHandler
 
 # Load configuration and environment variables early
@@ -36,13 +37,14 @@ from config import LOG_FILE, LOGS_DIR
 # ============================================
 class SensitiveDataFilter(logging.Filter):
     """
-    Ensures sensitive credentials like API keys and passwords
+    Ensures sensitive credentials like API keys and tokens
     are never leaked into log files or console output.
     """
-    # Patterns for Groq / Gemini keys and common tokens
+
     _PATTERNS = [
         re.compile(r"gsk_[a-zA-Z0-9]{20,}", re.IGNORECASE),
         re.compile(r"AIzaSy[a-zA-Z0-9_\-]{30,}", re.IGNORECASE),
+        re.compile(r"sk-[a-zA-Z0-9_\-]{20,}", re.IGNORECASE),
         re.compile(r"Bearer\s+[a-zA-Z0-9_\-\.]{20,}", re.IGNORECASE),
     ]
 
@@ -63,7 +65,6 @@ def setup_logging():
 
     sanitizer = SensitiveDataFilter()
 
-    # Rotating file handler: 5MB per file, 3 backups, UTF-8
     file_handler = RotatingFileHandler(
         str(LOG_FILE),
         maxBytes=5 * 1024 * 1024,
@@ -80,7 +81,6 @@ def setup_logging():
     file_handler.addFilter(sanitizer)
     root_logger.addHandler(file_handler)
 
-    # Console stream handler
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setLevel(logging.INFO)
     console_handler.setFormatter(
@@ -89,14 +89,21 @@ def setup_logging():
     console_handler.addFilter(sanitizer)
     root_logger.addHandler(console_handler)
 
-    # Reduce noisy third-party libraries
     logging.getLogger("urllib3").setLevel(logging.WARNING)
     logging.getLogger("requests").setLevel(logging.WARNING)
     logging.getLogger("PIL").setLevel(logging.WARNING)
 
 
+def configure_console_output() -> None:
+    """Keep Unicode status messages from crashing on legacy Windows consoles."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
+
+
 # ============================================
-# TEXT MODE (for testing without microphone)
+# TEXT MODE
 # ============================================
 def run_text_mode(skip_auth: bool = False):
     """Run ZENITH in interactive text-input mode."""
@@ -105,14 +112,14 @@ def run_text_mode(skip_auth: bool = False):
     logger = logging.getLogger("zenith")
     logger.info("Starting ZENITH in TEXT mode")
 
-    brain = JarvisBrain()
+    brain = JarvisBrain(text_mode=True)
 
-    # Authentication
-    if not skip_auth:
+    if not skip_auth and config.FACE_AUTH_ENABLED:
         if not brain.authenticate_user():
-            print("[Zenith] Authentication failed. Running in limited guest mode.")
-    else:
-        print("[Zenith] Face auth skipped.")
+            print("[ZENITH] Face authentication failed. Access denied.")
+            return
+    elif skip_auth:
+        print("[ZENITH] Face authentication skipped (--no-auth).")
 
     brain.greet()
 
@@ -141,8 +148,11 @@ def run_text_mode(skip_auth: bool = False):
 # ============================================
 def main():
     """Main entry point."""
+    if sys.version_info < (3, 11):
+        raise SystemExit("ZENITH requires Python 3.11 or newer.")
+
     parser = argparse.ArgumentParser(
-        description="ZENITH AI — Autonomous Desktop Assistant"
+        description="ZENITH AI — Autonomous Face-Authenticated Desktop Assistant"
     )
     parser.add_argument(
         "--setup",
@@ -174,8 +184,19 @@ def main():
         action="store_true",
         help="Use command-line setup wizard instead of Tkinter GUI",
     )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Run dependency and configuration readiness check",
+    )
+    parser.add_argument(
+        "--check-hardware",
+        action="store_true",
+        help="Run readiness check including live camera and microphone probing",
+    )
     args = parser.parse_args()
 
+    configure_console_output()
     setup_logging()
     logger = logging.getLogger("zenith")
 
@@ -186,18 +207,52 @@ def main():
     print("╚══════════════════════════════════════════════════╝")
     print()
 
-    # Handle explicit face reset
-    if args.reset_face:
-        from reset_face_data import reset_all_face_data
-        reset_all_face_data()
-        print("✓ All biometric face data has been cleared.")
+    if args.check or args.check_hardware:
+        from core.diagnostics import format_diagnostics_report, run_diagnostics
+        report = run_diagnostics(probe_hardware=args.check_hardware)
+        print(format_diagnostics_report(report))
         return
 
-    # Handle explicit face registration
+    if args.no_auth:
+        os.environ["FACE_AUTH_ENABLED"] = "false"
+        config.reload_config()
+        logger.warning("Face authentication bypass enabled for this run")
+
+    if args.reset_face:
+        from face_recognition_module import is_trained
+        from security.auth import verify_enrolled_owner
+
+        if (
+            config.FACE_AUTH_ENABLED
+            and is_trained()
+            and not verify_enrolled_owner()
+        ):
+            print("Face data reset denied: owner verification failed.")
+            return
+
+        try:
+            confirmation = input(
+                "This removes the enrolled face profile and biometric files. "
+                "Type RESET to continue: "
+            ).strip()
+        except (EOFError, KeyboardInterrupt):
+            confirmation = ""
+        if confirmation != "RESET":
+            print("Face data reset cancelled.")
+            return
+        from reset_face_data import reset_all_face_data
+        reset_all_face_data()
+        print("All biometric face data has been cleared.")
+        return
+
     if args.register_face:
-        from face_recognition_module import live_register_face
-        from config import USER_NAME
-        name = USER_NAME or os.getenv("USERNAME", "User")
+        from face_recognition_module import is_trained, live_register_face
+        from security.auth import verify_enrolled_owner
+
+        if config.FACE_AUTH_ENABLED and is_trained() and not verify_enrolled_owner():
+            print("Face registration denied: owner verification failed.")
+            return
+        name = config.USER_NAME or os.getenv("USERNAME", "User")
         print(f"Starting camera face registration for {name}...")
         ok = live_register_face(name)
         if ok:
@@ -206,23 +261,30 @@ def main():
             print("✗ Face registration failed or cancelled.")
         return
 
-    # Check if first-run setup is required
-    from setup_wizard import is_setup_completed, run_setup_wizard, run_cli_setup
+    from setup_wizard import is_setup_completed, run_cli_setup, run_setup_wizard
 
-    if args.setup or not is_setup_completed():
+    setup_required = args.setup or not is_setup_completed()
+    if setup_required:
         logger.info("Running First-Run Setup Wizard...")
         if args.no_gui:
-            run_cli_setup()
+            setup_saved = run_cli_setup()
         else:
             try:
-                run_setup_wizard()
+                setup_saved = run_setup_wizard()
             except Exception as e:
                 logger.warning(f"GUI Setup failed ({e}). Falling back to CLI setup.")
-                run_cli_setup()
+                setup_saved = run_cli_setup()
 
-        # Reload configuration after setup wizard saves settings
-        import importlib
-        importlib.reload(config)
+        if not setup_saved:
+            logger.warning("Setup was cancelled or not saved; exiting.")
+            return
+
+        config.reload_config()
+        try:
+            from ai.llm_client import reset_llm_client
+            reset_llm_client()
+        except Exception:
+            pass
 
     # Check internet connectivity gracefully
     try:
@@ -230,27 +292,21 @@ def main():
         requests.get("https://google.com", timeout=3)
     except Exception:
         logger.warning("No internet connection detected. Running in offline mode.")
-        print("[Zenith] Note: Internet connection offline. Local tools and offline chat active.")
-
-    # Override face auth if requested
-    if args.no_auth:
-        os.environ["FACE_AUTH_ENABLED"] = "false"
-        logger.info("Face authentication disabled via CLI flag")
+        print("[ZENITH] Note: Internet connection offline. Local tools and offline chat active.")
 
     if args.text:
         run_text_mode(skip_auth=args.no_auth)
     else:
-        # Voice daemon mode
         from core.brain import JarvisBrain
         try:
-            brain = JarvisBrain()
+            brain = JarvisBrain(text_mode=False)
             brain.run_daemon()
         except KeyboardInterrupt:
             logger.info("Daemon interrupted by user.")
         except Exception as e:
             logger.error(f"Fatal daemon error: {e}", exc_info=True)
-            print(f"[Zenith] Error encountered: {e}. Falling back to text mode.")
-            run_text_mode(skip_auth=True)
+            print(f"[ZENITH] Voice daemon error ({e}). Falling back to text mode.")
+            run_text_mode(skip_auth=args.no_auth)
 
 
 if __name__ == "__main__":

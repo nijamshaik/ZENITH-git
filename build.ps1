@@ -12,6 +12,9 @@ param (
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = $PSScriptRoot
+if (-not $env:ZENITH_VERSION) {
+    $env:ZENITH_VERSION = "2.1.0"
+}
 
 Write-Host "========================================================" -ForegroundColor Cyan
 Write-Host "       ZENITH AI ASSISTANT - BUILD PIPELINE             " -ForegroundColor Cyan
@@ -44,9 +47,13 @@ Write-Host "[2/4] Verifying build prerequisites..." -ForegroundColor Yellow
 
 $PythonCmd = Get-Command python -ErrorAction SilentlyContinue
 if (-not $PythonCmd) {
-    Write-Error "Python was not found on PATH. Please install Python 3.9+."
+    Write-Error "Python was not found on PATH. Please install Python 3.11+."
 }
 Write-Host "  Python: $(python --version)" -ForegroundColor DarkGray
+python -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"
+if ($LASTEXITCODE -ne 0) {
+    throw "Python 3.11 or newer is required to build ZENITH."
+}
 
 $PyInstallerInstalled = python -c "import PyInstaller; print(PyInstaller.__version__)" 2>$null
 if (-not $PyInstallerInstalled) {
@@ -123,7 +130,7 @@ if ($ISCCPath) {
     $IssPath = Join-Path $ProjectRoot "installer.iss"
     & $ISCCPath $IssPath
 
-    $InstallerExe = Join-Path $ProjectRoot "dist\installer\ZENITH-Setup-v2.0.exe"
+    $InstallerExe = Join-Path $ProjectRoot "dist\installer\ZENITH-Setup-v$($env:ZENITH_VERSION).exe"
     if (Test-Path $InstallerExe) {
         $InstallerSize = [math]::Round(((Get-Item $InstallerExe).Length / 1MB), 1)
         Write-Host ""

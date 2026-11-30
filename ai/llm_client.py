@@ -1,89 +1,124 @@
 """
-JARVIS AI — LLM Client (Upgraded)
-Provides unified access to Groq (Llama 3 / Mixtral) and Google Gemini APIs.
-Falls back gracefully if one provider is unavailable.
-
-NEW in v2:
-  - _offline_fallback now distinguishes chat vs intent mode
-  - Chat mode NEVER returns JSON — always plain text
-  - Expanded offline knowledge base
-  - Better JSON parsing recovery
+ZENITH AI — LLM Client
+Provides unified access to Groq, Google Gemini, and OpenAI-compatible APIs.
+Includes non-recursive provider fallback and offline fallback.
 """
 
 import json
 import logging
+from typing import Dict, List, Optional
+
 import requests
 
-logger = logging.getLogger("jarvis.ai")
+logger = logging.getLogger("zenith.ai")
 
 
 class LLMClient:
     """
     Unified LLM interface.
-    Supports Groq REST API and Google Generative AI (Gemini).
+    Supports Groq REST API, Google Gemini (SDK + REST), and OpenAI-compatible APIs.
     """
 
     def __init__(self):
-        from config import (
-            LLM_PROVIDER, GROQ_API_KEY, GROQ_MODEL,
-            GEMINI_API_KEY, GEMINI_MODEL,
-        )
-        self.provider = LLM_PROVIDER
-        self.groq_key = GROQ_API_KEY
-        self.groq_model = GROQ_MODEL
-        self.gemini_key = GEMINI_API_KEY
-        self.gemini_model = GEMINI_MODEL
+        import config
+
+        self.provider = config.LLM_PROVIDER
+        self.groq_key = config.GROQ_API_KEY
+        self.groq_model = config.GROQ_MODEL
+        self.gemini_key = config.GEMINI_API_KEY
+        self.gemini_model = config.GEMINI_MODEL
+        self.openai_key = config.OPENAI_API_KEY
+        self.openai_base_url = config.OPENAI_BASE_URL
+        self.openai_model = config.OPENAI_MODEL
         self._gemini_genai = None
 
-        # Clean placeholder Gemini key
-        if self.gemini_key and ("your_" in self.gemini_key or len(self.gemini_key) < 10):
-            self.gemini_key = ""
-
-        # Validate at least one key exists
-        if not self.groq_key and not self.gemini_key:
+        if not (self.groq_key or self.gemini_key or self.openai_key):
             logger.warning(
-                "No LLM API key configured. Set GROQ_API_KEY or GEMINI_API_KEY in .env"
+                "No LLM API key configured. Set GROQ_API_KEY, GEMINI_API_KEY, or OPENAI_API_KEY."
             )
 
     # ====================================================
     # PUBLIC API
     # ====================================================
 
-    def chat(self, prompt: str, system: str = None) -> str:
+    def _provider_order(self) -> List[str]:
+        """Return ordered list of configured providers to try (at most once each)."""
+        configured: List[str] = []
+        available = {
+            "groq": bool(self.groq_key),
+            "gemini": bool(self.gemini_key),
+            "openai": bool(self.openai_key),
+        }
+        if available.get(self.provider):
+            configured.append(self.provider)
+        for name in ("groq", "gemini", "openai"):
+            if available[name] and name not in configured:
+                configured.append(name)
+        return configured
+
+    def _dispatch_chat(
+        self,
+        prompt: str,
+        system: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+    ) -> Optional[str]:
+        """Try each configured provider at most once (prevents recursive fallback loops)."""
+        for prov in self._provider_order():
+            try:
+                if prov == "groq":
+                    res = self._groq_chat(prompt, system=system, history=history)
+                elif prov == "gemini":
+                    res = self._gemini_chat(prompt, system=system, history=history)
+                elif prov == "openai":
+                    res = self._openai_chat(prompt, system=system, history=history)
+                else:
+                    res = None
+                if res:
+                    return res
+            except Exception as exc:
+                logger.warning(f"Provider '{prov}' failed: {exc}")
+                continue
+        return None
+
+    def chat(
+        self,
+        prompt: str,
+        system: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+    ) -> str:
         """Send a chat prompt and return the response text."""
-        if self.provider == "groq" and self.groq_key:
-            return self._groq_chat(prompt, system)
-        elif self.provider == "gemini" and self.gemini_key:
-            return self._gemini_chat(prompt, system)
-        elif self.groq_key:
-            return self._groq_chat(prompt, system)
-        elif self.gemini_key:
-            return self._gemini_chat(prompt, system)
-        else:
-            # Check if this is an intent analysis call or chat call
-            if system and "intent" in system.lower() and "json" in system.lower():
-                return self._offline_intent_fallback(prompt)
-            return self._offline_chat_response(prompt)
+        result = self._dispatch_chat(prompt, system=system, history=history)
+        if result is not None:
+            return result
+
+        if system and "intent" in system.lower() and "json" in system.lower():
+            return self._offline_intent_fallback(prompt)
+        return self._offline_chat_response(prompt)
 
     def analyze_intent(self, command: str) -> dict:
         """
         Analyze user command and return structured intent.
-        Returns: {"intent": str, "entities": dict, "confidence": float}
+        Returns: {"intent": str, "entities": dict, "confidence": float, "task_plan": list}
         """
-        system_prompt = """You are JARVIS, an AI assistant intent analyzer.
+        system_prompt = """You are ZENITH, an AI desktop assistant intent analyzer.
 Analyze the user's command and return ONLY valid JSON with these fields:
 {
-    "intent": "<one of: open_app, open_website, search, send_email, send_whatsapp, play_media, system_control, file_operation, get_info, weather, screenshot, volume_control, brightness, set_timer, chat, unknown>",
+    "intent": "<one of: open_app, open_website, search, send_email, send_whatsapp, play_media, screenshot, open_camera, capture_photo, ocr, system_control, volume_control, brightness, kill_process, set_timer, get_info, weather, file_operation, clipboard, window_control, list_capabilities, chat, unknown>",
     "entities": {
         "app": "<application name if applicable>",
         "url": "<url if applicable>",
-        "query": "<search query if applicable>",
-        "recipient": "<email/phone if applicable>",
-        "subject": "<email subject if applicable>",
-        "body": "<message body if applicable>",
-        "action": "<specific action like shutdown, restart, lock, sleep, mute, volume_up, volume_down>",
-        "filename": "<file/folder name if applicable>",
-        "target": "<target of action>"
+        "query": "<search query or question>",
+        "recipient": "<email/phone/contact name>",
+        "subject": "<email subject>",
+        "body": "<message body>",
+        "action": "<specific action like shutdown, restart, lock, sleep, mute, volume_up, volume_down, minimize, maximize, close, copy, paste, create_file, create_folder, delete, move>",
+        "filename": "<file/folder/image path>",
+        "destination": "<destination path for move>",
+        "target": "<target of action or process name>",
+        "mode": "<screen, image, or camera for ocr>",
+        "seconds": "<duration in seconds for timer>",
+        "level": "<0-100 for brightness>",
+        "text": "<text to copy to clipboard>"
     },
     "confidence": <0.0-1.0>,
     "task_plan": ["<step 1>", "<step 2>", "..."]
@@ -103,34 +138,25 @@ Only include entity fields that are relevant. Remove null/empty fields."""
         result = self.analyze_intent(command)
         return result.get("task_plan", [command])
 
-    def chat_response(self, command: str) -> str:
+    def chat_response(
+        self,
+        command: str,
+        history: Optional[List[Dict[str, str]]] = None,
+    ) -> str:
         """Generate a conversational response (ALWAYS returns plain text, NEVER JSON)."""
         system = (
-            "You are JARVIS, a helpful AI desktop assistant. "
+            "You are ZENITH, a helpful AI desktop assistant. "
             "Be concise, friendly, and direct. Keep responses under 3 sentences. "
             "IMPORTANT: Respond in plain natural language only. "
             "Do NOT return JSON, code blocks, or structured data."
         )
-        if self.provider == "groq" and self.groq_key:
-            try:
-                return self._groq_chat(command, system=system)
-            except Exception:
-                pass
-        if self.gemini_key:
-            try:
-                return self._gemini_chat(command, system=system)
-            except Exception:
-                pass
-        if self.groq_key:
-            try:
-                return self._groq_chat(command, system=system)
-            except Exception:
-                pass
-        # All LLMs failed — use offline chat responses
+        result = self._dispatch_chat(command, system=system, history=history)
+        if result is not None:
+            return result
         return self._offline_chat_response(command)
 
     # ====================================================
-    # GROQ (REST API — no SDK needed)
+    # GROQ (REST API)
     # ====================================================
 
     def _get_working_groq_model(self) -> str:
@@ -142,34 +168,51 @@ Only include entity fields that are relevant. Remove null/empty fields."""
             if r.status_code == 200:
                 data = r.json().get("data", [])
                 chat_models = [
-                    m["id"] for m in data 
+                    m["id"]
+                    for m in data
                     if not m["id"].startswith("whisper") and "guard" not in m["id"]
                 ]
                 if chat_models:
-                    if "openai/gpt-oss-120b" in chat_models:
-                        return "openai/gpt-oss-120b"
                     if "llama-3.3-70b-versatile" in chat_models:
                         return "llama-3.3-70b-versatile"
                     return chat_models[0]
         except Exception:
             pass
-        return "openai/gpt-oss-120b"
+        return "llama-3.3-70b-versatile"
 
-    def _groq_chat(self, prompt: str, system: str = None) -> str:
-        """Call Groq API via REST with auto-recovery."""
+    def _build_messages(
+        self,
+        prompt: str,
+        system: Optional[str],
+        history: Optional[List[Dict[str, str]]],
+    ) -> List[Dict[str, str]]:
+        messages: List[Dict[str, str]] = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        if history:
+            for item in history[-10:]:
+                role = item.get("role")
+                content = item.get("content")
+                if role in ("user", "assistant") and content:
+                    messages.append({"role": role, "content": str(content)})
+        messages.append({"role": "user", "content": prompt})
+        return messages
+
+    def _groq_chat(
+        self,
+        prompt: str,
+        system: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+    ) -> Optional[str]:
+        """Call Groq API via REST with model 404 auto-recovery."""
         url = "https://api.groq.com/openai/v1/chat/completions"
         headers = {
             "Authorization": f"Bearer {self.groq_key}",
             "Content-Type": "application/json",
         }
-        messages = []
-        if system:
-            messages.append({"role": "system", "content": system})
-        messages.append({"role": "user", "content": prompt})
-
         payload = {
             "model": self.groq_model,
-            "messages": messages,
+            "messages": self._build_messages(prompt, system, history),
             "temperature": 0.3,
             "max_tokens": 1024,
         }
@@ -177,7 +220,6 @@ Only include entity fields that are relevant. Remove null/empty fields."""
         try:
             resp = requests.post(url, headers=headers, json=payload, timeout=30)
             if resp.status_code == 404:
-                # Model name not found on Groq — auto-switch to active model
                 working_model = self._get_working_groq_model()
                 if working_model != self.groq_model:
                     logger.warning(
@@ -192,24 +234,60 @@ Only include entity fields that are relevant. Remove null/empty fields."""
             return data["choices"][0]["message"]["content"].strip()
         except requests.exceptions.RequestException as e:
             logger.error(f"Groq API error: {e}")
-            # Fallback to Gemini only if valid key configured
-            if self.gemini_key and "your_" not in self.gemini_key and len(self.gemini_key) > 10:
-                logger.info("Falling back to Gemini...")
-                try:
-                    return self._gemini_chat(prompt, system)
-                except Exception as ge:
-                    logger.warning(f"Gemini fallback failed: {ge}")
-            # Fallback to offline
-            if system and "intent" in system.lower() and "json" in system.lower():
-                return self._offline_intent_fallback(prompt)
-            return self._offline_chat_response(prompt)
+            return None
 
     # ====================================================
-    # GEMINI (google-generativeai SDK)
+    # OPENAI-COMPATIBLE (REST API)
     # ====================================================
 
-    def _gemini_chat(self, prompt: str, system: str = None) -> str:
+    def _openai_chat(
+        self,
+        prompt: str,
+        system: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+    ) -> Optional[str]:
+        """Call any OpenAI-compatible /chat/completions endpoint."""
+        url = f"{self.openai_base_url}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.openai_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": self.openai_model,
+            "messages": self._build_messages(prompt, system, history),
+            "temperature": 0.3,
+            "max_tokens": 1024,
+        }
+        try:
+            resp = requests.post(url, headers=headers, json=payload, timeout=30)
+            resp.raise_for_status()
+            data = resp.json()
+            return data["choices"][0]["message"]["content"].strip()
+        except requests.exceptions.RequestException as e:
+            logger.error(f"OpenAI-compatible API error: {e}")
+            return None
+
+    # ====================================================
+    # GEMINI (google-generativeai SDK + REST fallback)
+    # ====================================================
+
+    def _gemini_chat(
+        self,
+        prompt: str,
+        system: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+    ) -> Optional[str]:
         """Call Google Gemini API."""
+        context_prompt = prompt
+        if history:
+            hist_lines = [
+                f"{m['role'].title()}: {m['content']}"
+                for m in history[-6:]
+                if m.get("content")
+            ]
+            if hist_lines:
+                context_prompt = "Recent conversation:\n" + "\n".join(hist_lines) + f"\n\nUser: {prompt}"
+
         try:
             import google.generativeai as genai
 
@@ -221,41 +299,36 @@ Only include entity fields that are relevant. Remove null/empty fields."""
                 self.gemini_model,
                 system_instruction=system if system else None,
             )
-            response = model.generate_content(prompt)
+            response = model.generate_content(context_prompt)
             return response.text.strip()
 
         except ImportError:
             logger.warning("google-generativeai not installed, using REST fallback")
-            return self._gemini_rest(prompt, system)
+            return self._gemini_rest(context_prompt, system)
         except Exception as e:
             logger.error(f"Gemini API error: {e}")
-            if self.groq_key:
-                return self._groq_chat(prompt, system)
-            if system and "intent" in system.lower() and "json" in system.lower():
-                return self._offline_intent_fallback(prompt)
-            return self._offline_chat_response(prompt)
+            return None
 
-    def _gemini_rest(self, prompt: str, system: str = None) -> str:
+    def _gemini_rest(self, prompt: str, system: Optional[str] = None) -> Optional[str]:
         """Gemini REST fallback (no SDK needed)."""
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.gemini_model}:generateContent?key={self.gemini_key}"
+            f"{self.gemini_model}:generateContent"
         )
+        headers = {"x-goog-api-key": self.gemini_key}
         full_prompt = f"{system}\n\n{prompt}" if system else prompt
         payload = {
             "contents": [{"parts": [{"text": full_prompt}]}],
             "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1024},
         }
         try:
-            resp = requests.post(url, json=payload, timeout=30)
+            resp = requests.post(url, headers=headers, json=payload, timeout=30)
             resp.raise_for_status()
             data = resp.json()
             return data["candidates"][0]["content"]["parts"][0]["text"].strip()
         except Exception as e:
             logger.error(f"Gemini REST error: {e}")
-            if system and "intent" in system.lower() and "json" in system.lower():
-                return self._offline_intent_fallback(prompt)
-            return self._offline_chat_response(prompt)
+            return None
 
     # ====================================================
     # OFFLINE FALLBACK — INTENT MODE (returns JSON string)
@@ -276,8 +349,12 @@ Only include entity fields that are relevant. Remove null/empty fields."""
             "whatsapp": "send_whatsapp",
             "play": "play_media",
             "screenshot": "screenshot",
+            "ocr": "ocr",
+            "read screen": "ocr",
             "weather": "weather",
             "volume": "volume_control",
+            "brightness": "brightness",
+            "timer": "set_timer",
             "shutdown": "system_control",
             "restart": "system_control",
             "time": "get_info",
@@ -303,7 +380,6 @@ Only include entity fields that are relevant. Remove null/empty fields."""
     # OFFLINE CHAT RESPONSES (natural language — NEVER JSON)
     # ====================================================
 
-    # Curated Q/A pairs for when no LLM is available
     OFFLINE_QA = {
         # General knowledge
         "who is the ceo of google": "The CEO of Google is Sundar Pichai.",
@@ -316,94 +392,86 @@ Only include entity fields that are relevant. Remove null/empty fields."""
         "who is the prime minister of india": "The Prime Minister of India is Narendra Modi.",
 
         # Science
-        "what is chandra grahan": "Chandra Grahan, or Lunar Eclipse, occurs when the Earth comes between the Sun and the Moon, blocking sunlight from reaching the Moon. The Moon appears reddish-brown during a total lunar eclipse.",
-        "what is solar eclipse": "A solar eclipse occurs when the Moon passes between the Sun and the Earth, blocking the Sun's light. There are total, partial, and annular solar eclipses.",
-        "what is gravity": "Gravity is a fundamental force that attracts objects with mass toward each other. On Earth, it gives weight to physical objects and causes objects to fall toward the ground.",
-        "what is black hole": "A black hole is a region of spacetime where gravity is so strong that nothing, not even light, can escape from it. They form when massive stars collapse at the end of their lives.",
-        "what is dna": "DNA, or deoxyribonucleic acid, is the molecule that carries the genetic instructions for all living organisms. It has a double helix structure.",
+        "what is chandra grahan": "Chandra Grahan, or Lunar Eclipse, occurs when the Earth comes between the Sun and the Moon, blocking sunlight from reaching the Moon.",
+        "what is solar eclipse": "A solar eclipse occurs when the Moon passes between the Sun and the Earth, blocking the Sun's light.",
+        "what is gravity": "Gravity is a fundamental force that attracts objects with mass toward each other.",
+        "what is black hole": "A black hole is a region of spacetime where gravity is so strong that nothing, not even light, can escape from it.",
+        "what is dna": "DNA, or deoxyribonucleic acid, is the molecule that carries the genetic instructions for all living organisms.",
 
         # Technology
-        "what is python": "Python is a popular, versatile programming language known for its readability and wide range of applications in web development, AI, data science, and automation.",
-        "what is ai": "AI, or Artificial Intelligence, refers to computer systems designed to perform tasks that typically require human intelligence, like understanding language, recognizing images, and making decisions.",
-        "what is machine learning": "Machine Learning is a subset of AI where systems learn from data to improve their performance without being explicitly programmed.",
-        "what is blockchain": "Blockchain is a decentralized digital ledger technology that records transactions across multiple computers, making it secure and transparent.",
-        "what is cloud computing": "Cloud computing is the delivery of computing services like storage, servers, and software over the internet, allowing on-demand access without owning physical hardware.",
-        "what is iot": "IoT, or Internet of Things, refers to the network of physical devices connected to the internet that can collect and exchange data.",
+        "what is python": "Python is a popular, versatile programming language widely used in web development, AI, data science, and automation.",
+        "what is ai": "AI, or Artificial Intelligence, refers to computer systems designed to perform tasks that typically require human intelligence.",
+        "what is machine learning": "Machine Learning is a subset of AI where systems learn patterns from data to improve performance.",
+        "what is blockchain": "Blockchain is a decentralized digital ledger technology that records transactions across multiple computers.",
+        "what is cloud computing": "Cloud computing is the on-demand delivery of compute, storage, and software services over the internet.",
+        "what is iot": "IoT, or Internet of Things, refers to physical devices connected to the internet that collect and exchange data.",
 
         # Geography
-        "andhra": "Andhra refers to Andhra Pradesh, a state in southeastern India. Its capital is Amaravati.",
-        "andhra pradesh": "Andhra Pradesh is a state in southeastern India with its capital at Amaravati. It is known for its rich cultural heritage.",
+        "andhra": "Andhra Pradesh is a state in southeastern India with its capital at Amaravati.",
+        "andhra pradesh": "Andhra Pradesh is a state in southeastern India with its capital at Amaravati.",
         "telangana": "Telangana is a state in southern India with Hyderabad as its capital.",
-        "hyderabad": "Hyderabad is the capital city of Telangana, India. It is known for its historic Charminar and IT industry.",
-        "india": "India is the largest country in South Asia with a population of over 1.4 billion people. Its capital is New Delhi.",
+        "hyderabad": "Hyderabad is the capital city of Telangana, India.",
+        "india": "India is the largest country in South Asia, with New Delhi as its capital.",
 
-        # Greetings
+        # Greetings & Identity
         "hello": "Hello! How can I help you today?",
         "hi": "Hi there! What can I do for you?",
         "hey": "Hey! How can I assist you?",
-        "good morning": "Good morning! Hope you're having a great day. How can I help?",
+        "good morning": "Good morning! How can I help you today?",
         "good afternoon": "Good afternoon! What can I do for you?",
         "good evening": "Good evening! How can I assist you?",
         "good night": "Good night! Have a restful sleep.",
-        "how are you": "I'm doing great, thank you for asking! How can I help you?",
-        "what is your name": "I am JARVIS, your personal AI assistant.",
-        "who are you": "I am JARVIS — Just A Rather Very Intelligent System. I'm here to help you.",
-        "thank you": "You're welcome! Is there anything else I can help with?",
+        "how are you": "I'm running smoothly and ready to help. What would you like to do?",
+        "what is your name": "I am ZENITH, your face-authenticated intelligent desktop assistant.",
+        "who are you": "I am ZENITH, an AI-powered, face-authenticated desktop assistant.",
+        "thank you": "You're welcome! Let me know if you need anything else.",
         "thanks": "You're welcome! Let me know if you need anything else.",
 
         # General
-        "what can you do": "I can open apps, search the web, send messages, play media, control system settings, and have conversations. Just ask!",
-        "help": "I can help with opening apps, web searches, messaging, media playback, and system controls. What would you like to do?",
-        "who made you": "I was created as JARVIS, inspired by the AI assistant from Iron Man. I'm your personal desktop assistant.",
-        "what is the meaning of life": "That's a deep philosophical question! Many would say it's about finding purpose, happiness, and making a positive impact on others.",
+        "what can you do": "I can open apps, search the web, send confirmed emails and WhatsApp messages, read text via OCR, play media, manage files, and report system status.",
+        "help": "I can open apps, search the web, take screenshots, extract text with OCR, manage files, and check system status.",
+        "who made you": "I am ZENITH, built as an intelligent face-authenticated desktop automation assistant.",
+        "what is the meaning of life": "Finding purpose, learning continuously, and making a positive impact on others.",
     }
 
     def _offline_chat_response(self, prompt: str) -> str:
         """Return a natural language response using the offline Q/A dictionary."""
         logger.info("Using offline chat response")
         prompt_lower = prompt.lower().strip()
+        clean_prompt = prompt_lower.rstrip("?!. ")
 
-        # 1. Try exact match first (after removing common punctuation)
-        clean_prompt = prompt_lower.rstrip('?!. ')
         if clean_prompt in self.OFFLINE_QA:
             return self.OFFLINE_QA[clean_prompt]
 
-        # 2. Try prefix matching
         for prefix in ["tell me ", "what is ", "who is ", "what are ", "explain "]:
             if prompt_lower.startswith(prefix):
-                query = prompt_lower[len(prefix):].strip().rstrip('?!. ')
-                # Check for exact query in values or partial keys
+                query = prompt_lower[len(prefix):].strip().rstrip("?!. ")
                 if query in self.OFFLINE_QA:
                     return self.OFFLINE_QA[query]
-                # Check if query is part of a key (e.g. "ceo of google" in "who is the ceo of google")
                 for key, answer in self.OFFLINE_QA.items():
                     if query in key and len(query) > 5:
                         return answer
 
-        # 3. Best substring match
         best_match = None
         best_length = 0
         for key, answer in self.OFFLINE_QA.items():
             if key in clean_prompt and len(key) > best_length:
                 best_match = answer
                 best_length = len(key)
-        
+
         if best_match and best_length > len(clean_prompt) * 0.7:
             return best_match
 
-        # 4. Word overlap with high threshold
         prompt_words = set(clean_prompt.split())
-        if not prompt_words: return "I'm listening."
-        
-        best_overlap_pct = 0
+        if not prompt_words:
+            return "I'm listening."
+
+        best_overlap_pct = 0.0
         best_answer = None
-        
         for key, answer in self.OFFLINE_QA.items():
             key_words = set(key.split())
             overlap = len(prompt_words & key_words)
             overlap_pct = overlap / len(key_words)
-            
-            # Require at least 60% overlap and at least 2 words
             if overlap >= 2 and overlap_pct > best_overlap_pct and overlap_pct >= 0.6:
                 best_overlap_pct = overlap_pct
                 best_answer = answer
@@ -411,7 +479,6 @@ Only include entity fields that are relevant. Remove null/empty fields."""
         if best_answer:
             return best_answer
 
-        # 5. Very basic fallback keywords
         if "time" in clean_prompt:
             import datetime
             return f"The current time is {datetime.datetime.now().strftime('%I:%M %p')}."
@@ -422,8 +489,8 @@ Only include entity fields that are relevant. Remove null/empty fields."""
             return "Hello! How can I help you today?"
 
         return (
-            "I don't have detailed information on that right now, "
-            "but I can help you search the web for it. "
+            "I don't have an active LLM connection for that right now, "
+            "but I can open apps, run system commands, or search the web. "
             "Just say 'search' followed by your question."
         )
 
@@ -434,12 +501,10 @@ Only include entity fields that are relevant. Remove null/empty fields."""
     def _parse_json_response(self, response: str) -> dict:
         """Safely parse JSON from LLM response."""
         try:
-            # Try direct parse
             return json.loads(response)
         except json.JSONDecodeError:
             pass
 
-        # Try extracting JSON from markdown code block
         if "```json" in response:
             start = response.index("```json") + 7
             end = response.index("```", start)
@@ -456,7 +521,6 @@ Only include entity fields that are relevant. Remove null/empty fields."""
             except (json.JSONDecodeError, ValueError):
                 pass
 
-        # Try finding JSON object in response
         brace_start = response.find("{")
         brace_end = response.rfind("}") + 1
         if brace_start != -1 and brace_end > brace_start:
@@ -486,3 +550,9 @@ def get_llm_client() -> LLMClient:
     if _client is None:
         _client = LLMClient()
     return _client
+
+
+def reset_llm_client() -> None:
+    """Reset cached LLM client singleton (e.g., after setup wizard updates keys)."""
+    global _client
+    _client = None

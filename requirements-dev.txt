@@ -1,0 +1,10 @@
+# ============================================
+# ZENITH AI — Development, Test & Release Tools
+# ============================================
+-r requirements.txt
+
+pytest>=8.0.0
+ruff>=0.8.0
+build>=1.2.0
+pyinstaller>=6.0.0
+pip-audit>=2.7.3

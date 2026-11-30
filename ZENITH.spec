@@ -13,9 +13,7 @@ project_root = os.path.abspath(SPECPATH)
 # Bundled read-only assets
 datas = [
     (os.path.join(project_root, 'Face Recognition', 'haarcascade_frontalface_default.xml'), 'Face Recognition'),
-    (os.path.join(project_root, '.env.example'), '.'),
     (os.path.join(project_root, 'assets'), 'assets'),
-    (os.path.join(project_root, 'images'), 'images'),
 ]
 
 # Explicit hidden imports for dynamic imports and C extensions
@@ -43,7 +41,6 @@ hiddenimports = [
     'pygetwindow',
     'pyautogui',
     'google.generativeai',
-    'groq',
     'setup_wizard',
     'OCR',
     'youtube',

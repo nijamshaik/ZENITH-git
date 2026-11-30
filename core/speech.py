@@ -1,39 +1,31 @@
 """
-JARVIS AI — Speech Engine (v3 — Multi-Backend)
-Handles Text-to-Speech (TTS) and Speech-to-Text (STT).
-
-Supports multiple TTS backends:
-  1. pyttsx3 (default)
-  2. Windows SAPI via PowerShell (fallback — always works on Windows)
-
-If pyttsx3 produces no audio (known Windows bug), set TTS_ENGINE=sapi in .env
+ZENITH AI — Speech Engine (Multi-Backend)
+Handles Text-to-Speech (TTS) and Speech-to-Text (STT) with graceful
+fallback to console/text mode when audio devices or packages are absent.
 """
 
 import logging
 import os
 import subprocess
+import sys
 import threading
 import time
 
-logger = logging.getLogger("jarvis.speech")
-
-# ============================================
-# TTS BACKEND SELECTION
-# ============================================
-# Set TTS_ENGINE=sapi in .env to force Windows SAPI
-# Set TTS_ENGINE=pyttsx3 to force pyttsx3
-# Default: tries pyttsx3 first, auto-falls back to SAPI on failure
-_TTS_ENGINE = os.getenv("TTS_ENGINE", "auto").lower()
+logger = logging.getLogger("zenith.speech")
 
 _tts_lock = threading.Lock()
 _pyttsx3_engine = None
-_pyttsx3_broken = False  # Set True if pyttsx3 fails at runtime
+_pyttsx3_broken = False
 _engine_call_count = 0
 
 
-# ============================================
-# PYTTSX3 BACKEND
-# ============================================
+def _get_tts_engine_setting() -> str:
+    try:
+        import config
+        return getattr(config, "TTS_ENGINE", "auto").lower()
+    except Exception:
+        return os.getenv("TTS_ENGINE", "auto").lower()
+
 
 def _pyttsx3_speak(text: str) -> bool:
     """Try speaking with pyttsx3. Returns True on success."""
@@ -51,7 +43,6 @@ def _pyttsx3_speak(text: str) -> bool:
 
     for attempt in range(2):
         try:
-            # Recreate engine periodically or on first use
             if _pyttsx3_engine is None or _engine_call_count >= 15:
                 if _pyttsx3_engine is not None:
                     try:
@@ -80,51 +71,43 @@ def _pyttsx3_speak(text: str) -> bool:
             _pyttsx3_engine = None
             time.sleep(0.2)
 
-    # Both attempts failed — mark as broken for this session
     logger.error("pyttsx3 failed — switching to SAPI fallback")
     _pyttsx3_broken = True
     return False
 
 
-# ============================================
-# WINDOWS SAPI BACKEND (PowerShell — always available)
-# ============================================
-
 def _sapi_speak(text: str) -> bool:
-    """Speak using Windows SAPI via win32com (direct COM interface)."""
+    """Speak using Windows SAPI via win32com."""
+    if sys.platform != "win32":
+        return False
     try:
         import win32com.client
         from config import TTS_RATE
-        
-        # SAPI voice object
+
         speaker = win32com.client.Dispatch("SAPI.SpVoice")
-        
-        # SAPI rate is -10 to 10. Default (0) is normal.
-        # pyttsx3 170 -> sapi ~0 or 1
         sapi_rate = max(-10, min(10, (TTS_RATE - 170) // 10))
         speaker.Rate = sapi_rate
         speaker.Volume = 100
-        
-        # Speak synchronously
         speaker.Speak(text)
         return True
     except Exception as e:
         logger.error(f"win32com SAPI error: {e}")
-        # Final fallback to PowerShell if win32com fails
         return _powershell_speak(text)
 
 
 def _powershell_speak(text: str) -> bool:
     """Fallback: Speak using Windows SAPI via PowerShell script."""
+    if sys.platform != "win32":
+        return False
+    script_path = None
     try:
-        from config import TTS_RATE
-        sapi_rate = max(-10, min(10, (TTS_RATE - 150) // 20))
-        
-        # Escape text for PowerShell
-        safe_text = text.replace("'", "''").replace("\n", " ").replace("\r", " ")
-        
         import tempfile
-        script_path = os.path.join(tempfile.gettempdir(), "_jarvis_speak.ps1")
+        from config import TTS_RATE
+
+        sapi_rate = max(-10, min(10, (TTS_RATE - 150) // 20))
+        safe_text = text.replace("'", "''").replace("\n", " ").replace("\r", " ")
+
+        script_path = os.path.join(tempfile.gettempdir(), "_zenith_speak.ps1")
         with open(script_path, "w", encoding="utf-8") as f:
             f.write("Add-Type -AssemblyName System.Speech\n")
             f.write("$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer\n")
@@ -134,37 +117,28 @@ def _powershell_speak(text: str) -> bool:
 
         subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script_path],
-            capture_output=True, text=True, timeout=30
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         return True
     except Exception:
         return False
     finally:
-        if 'script_path' in locals() and os.path.exists(script_path):
-            try: os.remove(script_path)
-            except: pass
+        if script_path and os.path.exists(script_path):
+            try:
+                os.remove(script_path)
+            except Exception:
+                pass
 
-
-# ============================================
-# MAIN SPEAK FUNCTION
-# ============================================
 
 def speak(text: str) -> None:
     """
     Speak text aloud using the best available TTS engine.
-
-    Priority:
-      - TTS_ENGINE=pyttsx3 → only pyttsx3
-      - TTS_ENGINE=sapi    → only Windows SAPI
-      - TTS_ENGINE=auto    → pyttsx3 first, SAPI fallback
-
-    GUARANTEES:
-      - Text is ALWAYS printed to console
-      - Raw JSON/dict is blocked from TTS
+    Text is ALWAYS printed to console, and raw JSON/dict is blocked from TTS.
     """
     text = str(text).strip()
 
-    # Final safety net: detect and block raw JSON/dict from being spoken
     if text.startswith("{") and text.endswith("}"):
         try:
             import json
@@ -182,51 +156,50 @@ def speak(text: str) -> None:
     if not text:
         return
 
-    # ALWAYS print to console — guaranteed output
     logger.info(f"[SPEAK] {text}")
-    print(f"[Jarvis] {text}")
+    print(f"[ZENITH] {text}")
 
-    # Speak using the configured backend
+    engine_choice = _get_tts_engine_setting()
+    if engine_choice == "none":
+        return
+
     with _tts_lock:
-        if _TTS_ENGINE == "sapi":
-            # Force SAPI
+        if engine_choice == "sapi":
             if not _sapi_speak(text):
-                logger.error(f"SAPI failed for: {text[:80]}")
-
-        elif _TTS_ENGINE == "pyttsx3":
-            # Force pyttsx3
+                logger.debug(f"SAPI unavailable for: {text[:80]}")
+        elif engine_choice == "pyttsx3":
             if not _pyttsx3_speak(text):
-                logger.error(f"pyttsx3 failed for: {text[:80]}")
-
+                logger.debug(f"pyttsx3 unavailable for: {text[:80]}")
         else:
-            # Auto mode: try pyttsx3, fall back to SAPI
             if not _pyttsx3_speak(text):
-                logger.info("Falling back to SAPI")
                 if not _sapi_speak(text):
-                    logger.error(f"ALL TTS backends failed for: {text[:80]}")
+                    logger.debug(f"No audio TTS backend active for: {text[:80]}")
 
-
-# ============================================
-# LISTEN (Speech-to-Text)
-# ============================================
 
 def listen(prompt: str = None) -> str:
     """
     Listen for voice input via microphone.
-    Returns lowercase text or empty string on failure.
+    Falls back to keyboard text input if SpeechRecognition or microphone is unavailable.
     """
-    import speech_recognition as sr
-    from config import LISTEN_TIMEOUT, LISTEN_PHRASE_LIMIT
-
     if prompt:
         speak(prompt)
+
+    try:
+        import speech_recognition as sr
+        from config import LISTEN_PHRASE_LIMIT, LISTEN_TIMEOUT
+    except ImportError as e:
+        logger.warning(f"SpeechRecognition unavailable ({e}). Falling back to text input.")
+        try:
+            return input("You > ").lower().strip()
+        except (KeyboardInterrupt, EOFError):
+            return ""
 
     recognizer = sr.Recognizer()
 
     try:
         with sr.Microphone() as source:
             logger.debug("Listening...")
-            print("[Jarvis] Listening...")
+            print("[ZENITH] Listening...")
             recognizer.adjust_for_ambient_noise(source, duration=0.5)
             audio = recognizer.listen(
                 source,
@@ -235,7 +208,7 @@ def listen(prompt: str = None) -> str:
             )
             command = recognizer.recognize_google(audio).lower().strip()
             logger.info(f"[HEARD] {command}")
-            print(f"[Jarvis] Heard: {command}")
+            print(f"[ZENITH] Heard: {command}")
             return command
 
     except sr.WaitTimeoutError:
@@ -249,7 +222,7 @@ def listen(prompt: str = None) -> str:
         return ""
     except Exception as e:
         logger.warning(f"Microphone unavailable ({type(e).__name__}: {e}). Falling back to text input.")
-        print("\n[Zenith] (Microphone unavailable) Type command below:")
+        print("\n[ZENITH] (Microphone unavailable) Type command below:")
         try:
             return input("> ").lower().strip()
         except (KeyboardInterrupt, EOFError):

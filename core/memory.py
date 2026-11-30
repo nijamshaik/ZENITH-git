@@ -313,3 +313,9 @@ def get_memory() -> Memory:
     if _memory is None:
         _memory = Memory()
     return _memory
+
+
+def reset_memory() -> None:
+    """Reset cached memory singleton."""
+    global _memory
+    _memory = None

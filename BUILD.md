@@ -1,89 +1,38 @@
-# 🛠️ ZENITH AI Assistant — Developer & Packaging Guide
+# Windows build and release guide
 
-This document describes how to package, build, and distribute ZENITH as a standalone Windows executable and Inno Setup installer.
+## Prerequisites
 
----
+- Windows 10/11, 64-bit
+- Python 3.11+
+- Inno Setup 6 for the installer (optional when building only the portable folder)
+- Microsoft Visual C++ 2015–2022 runtime for OpenCV on target machines, if not already installed
 
-## 1. Prerequisites
-
-To build the distributable installer, ensure the following are installed on your Windows machine:
-
-1. **Python 3.9+** (64-bit recommended) with `pip`
-2. **Microsoft Visual C++ 2015-2022 Redistributable**
-3. **Inno Setup 6** (Optional, for building the `.exe` setup wizard):
-   - Download from: [https://jrsoftware.org/isdl.php](https://jrsoftware.org/isdl.php)
-   - Ensure `ISCC.exe` is in `C:\Program Files (x86)\Inno Setup 6\` or on system `PATH`.
-
----
-
-## 2. Setting Up the Build Environment
+## Local build
 
 ```powershell
-# Clone repo
-git clone https://github.com/Manikanta1216/ai-daemon.git
-cd ai-daemon
-
-# Create virtual environment
-python -m venv venv
-venv\Scripts\activate
-
-# Install all production & packaging dependencies
-pip install -r requirements.txt
-pip install pyinstaller
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+.\build.ps1 -SkipInstaller
 ```
 
----
-
-## 3. One-Click Automated Build
-
-A complete build script is provided in `build.ps1`. It cleans old artifacts, runs PyInstaller, and invokes Inno Setup:
+This creates `dist\ZENITH\ZENITH.exe` and its bundled dependencies. To also build the Inno Setup installer, install Inno Setup 6 and run:
 
 ```powershell
-# Run the automated build pipeline
 .\build.ps1
 ```
 
-### Build Script Flags:
-- `.\build.ps1 -SkipInstaller`: Compiles PyInstaller output only (`dist/ZENITH/`), skipping Inno Setup.
-- `.\build.ps1 -CleanOnly`: Cleans `build/` and `dist/` folders and exits.
+The `ZENITH_VERSION` environment variable sets the installer version; local builds default to `2.1.0`. The script's `-CleanOnly` option removes generated `build\` and `dist\` outputs.
 
----
+## Automated release
 
-## 4. Manual Packaging Steps
+Push a version tag such as `v2.1.0` to run `.github/workflows/build-release.yml`. Before packaging, CI:
 
-### Step A: Build with PyInstaller
-The configuration is maintained in `ZENITH.spec`. To build manually:
+1. Scans the repository for committed secrets.
+2. Compiles sources, runs Ruff checks and unit tests, and audits declared production dependencies with `pip-audit`.
+3. Builds the Windows app and installer.
+4. Creates a portable ZIP and tracked-source ZIP, rejects `.env`/`venv_new` content in the executable bundle, and writes `SHA256SUMS.txt`.
+5. Uploads build artifacts for manual runs and publishes versioned files with generated release notes for version tags.
 
-```powershell
-pyinstaller ZENITH.spec --clean --noconfirm
-```
-
-**Output**:
-- `dist/ZENITH/` contains `ZENITH.exe` and all bundled DLLs, models, and assets.
-- This directory is completely portable and can be zipped for distribution.
-
-### Step B: Compile Inno Setup Installer
-The installer definition is in `installer.iss`. To compile manually:
-
-```powershell
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
-```
-
-**Output**:
-- `dist/installer/ZENITH-Setup-v2.0.exe`
-
----
-
-## 5. Architectural Principles for Portability
-
-1. **AppData Redirection**:
-   - Never write to the application folder (e.g. `C:\Program Files\ZENITH AI` is read-only for standard users).
-   - All writable files must reside in `%APPDATA%\ZENITH` (managed centrally by `config.py`).
-2. **PyInstaller Asset Resolution**:
-   - Use `config.resource_path("relative/path")` to access bundled files.
-   - When running frozen, PyInstaller sets `sys._MEIPASS`. The helper transparently redirects to `_MEIPASS` or the development project root.
-3. **Graceful Binary Detection**:
-   - Never hardcode paths to external tools (`git-bash.exe`, `tesseract.exe`, `chrome.exe`).
-   - Use `shutil.which()`, standard `ProgramFiles` candidates, and Windows Registry fallbacks.
-4. **Log Sanitization**:
-   - `SensitiveDataFilter` in `jarvis.py` intercepts log records and redacts any API keys matching `gsk_*`, `AIzaSy*`, or `Bearer *` before writing to `%APPDATA%\ZENITH\logs\zenith.log`.
+Each release is unsigned. End users should verify the downloaded file against its entry in `SHA256SUMS.txt`.

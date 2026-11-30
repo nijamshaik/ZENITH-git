@@ -5,9 +5,14 @@
 ; =====================================================================
 
 #define MyAppName "ZENITH AI Assistant"
-#define MyAppVersion "2.0"
+#define EnvZenithVersion GetEnv("ZENITH_VERSION")
+#if EnvZenithVersion == ""
+  #define MyAppVersion "2.1.0"
+#else
+  #define MyAppVersion EnvZenithVersion
+#endif
 #define MyAppPublisher "ZENITH AI"
-#define MyAppURL "https://github.com/ZENITH"
+#define MyAppURL "https://github.com/nijamshaik/ZENITH"
 #define MyAppExeName "ZENITH.exe"
 
 [Setup]
@@ -22,7 +27,7 @@ DefaultDirName={autopf}\ZENITH AI
 DefaultGroupName=ZENITH AI
 AllowNoIcons=yes
 OutputDir=dist\installer
-OutputBaseFilename=ZENITH-Setup-v2.0
+OutputBaseFilename=ZENITH-Setup-v{#MyAppVersion}
 SetupIconFile=assets\zenith.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64

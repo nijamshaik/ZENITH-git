@@ -1,63 +1,35 @@
 """
-JARVIS AI — Brain (Main Orchestrator) — Upgraded
-The central nervous system that ties everything together.
-Handles: face auth → greeting → daemon loop → command processing.
-
-NEW in v2:
-  - Self-control logic: detects incomplete commands, asks clarification
-  - Multi-task natural language status announcements
-  - Absolute JSON/dict blocking at every layer
-  - Conversation continuity through memory context
+ZENITH AI — Brain (Main Orchestrator)
+Coordinates face authentication access gate, speech/text interaction,
+intent classification, memory continuity, and task execution.
 """
 
-import asyncio
 import datetime
 import json
 import logging
-import threading
 import time
 
-logger = logging.getLogger("jarvis.brain")
+logger = logging.getLogger("zenith.brain")
 
-
-# ====================================================
-# RESPONSE NORMALIZER — ensures only plain text is spoken
-# ====================================================
-
-# Keys that indicate structured/internal data — never speak these raw
 _STRUCTURED_KEYS = {"intent", "confidence", "task_plan", "entities", "raw_response"}
 
 
 def normalize_response(result) -> str:
-    """
-    Convert ANY executor output into a clean, speakable string.
-
-    Handles:
-      - None → generic fallback
-      - dict with text/answer/response keys → extract the value
-      - dict with only structured keys (intent, confidence) → ignore metadata
-      - JSON strings → parse and extract
-      - Everything else → str()
-    """
+    """Convert any executor output into a clean, speakable string."""
     if result is None:
         return "I didn't understand that."
 
-    # Already a clean string
     if isinstance(result, str):
         text = result.strip()
         if not text:
             return "Done."
-
-        # Guard: detect raw JSON strings and extract meaningful content
         if text.startswith("{") and text.endswith("}"):
             try:
                 parsed = json.loads(text)
                 if isinstance(parsed, dict):
                     return _extract_text_from_dict(parsed)
             except (json.JSONDecodeError, ValueError):
-                pass  # Not valid JSON — treat as normal text
-
-        # Guard: detect JSON arrays
+                pass
         if text.startswith("[") and text.endswith("]"):
             try:
                 parsed = json.loads(text)
@@ -66,14 +38,11 @@ def normalize_response(result) -> str:
                     return ". ".join(texts) if texts else "Done."
             except (json.JSONDecodeError, ValueError):
                 pass
-
         return text
 
-    # Dict output from executor/handler
     if isinstance(result, dict):
         return _extract_text_from_dict(result)
 
-    # List output
     if isinstance(result, list):
         texts = [normalize_response(item) for item in result if item]
         return ". ".join(texts) if texts else "Done."
@@ -82,21 +51,15 @@ def normalize_response(result) -> str:
 
 
 def _extract_text_from_dict(d: dict) -> str:
-    """
-    Extract a human-readable string from a dict.
-    Tries common text keys first, then falls back to a sentence.
-    """
-    # Try well-known text keys
+    """Extract a human-readable string from a dict."""
     for key in ("text", "answer", "response", "message", "result", "output"):
         value = d.get(key)
         if value and isinstance(value, str) and value.strip():
             return value.strip()
 
-    # If dict only has structured/internal keys, don't speak it
     if set(d.keys()).issubset(_STRUCTURED_KEYS):
         return "I processed your request."
 
-    # Build a readable sentence from non-internal key-value pairs
     parts = []
     for k, v in d.items():
         if k in _STRUCTURED_KEYS:
@@ -104,68 +67,90 @@ def _extract_text_from_dict(d: dict) -> str:
         if v is not None and str(v).strip():
             parts.append(f"{k}: {v}")
 
-    if parts:
-        return ". ".join(parts)
-
-    return "Done."
+    return ". ".join(parts) if parts else "Done."
 
 
 class JarvisBrain:
     """
-    Main orchestrator for the JARVIS AI assistant.
-    Coordinates face auth, speech, intent classification, and task execution.
-    Implements self-control logic for incomplete commands.
+    Main orchestrator for the ZENITH AI assistant.
+    Coordinates face auth access gate, speech/text mode, and task execution.
     """
 
-    def __init__(self):
-        from core.speech import speak, listen
+    def __init__(self, text_mode: bool = False):
         from core.ai_router import get_router
+        from core.executor import get_executor
         from core.memory import get_memory
-        from security.auth import get_auth
+        from core.speech import listen, speak
         from modules.face_monitor_module import start_face_monitor, stop_face_monitor
+        from security.auth import get_auth
 
+        self.text_mode = text_mode
         self.speak = speak
         self.listen = listen
         self.router = get_router()
+        self.executor = get_executor()
+        self.executor.set_input_mode("text" if text_mode else "voice")
         self.memory = get_memory()
         self.auth = get_auth()
         self.start_monitor = start_face_monitor
         self.stop_monitor = stop_face_monitor
         self._running = False
-        self._pending_clarification = None  # For self-control logic
+        self._pending_clarification = None
 
-        logger.info("JARVIS Brain initialized (v2 — autonomous agent mode)")
+        logger.info("ZENITH Brain initialized")
+
+    def _prompt_user(self, prompt: str = "") -> str:
+        """Read input via keyboard in text mode or microphone in voice mode."""
+        if prompt:
+            self.speak(prompt)
+        if self.text_mode:
+            try:
+                return input("You > ").strip()
+            except (KeyboardInterrupt, EOFError):
+                return ""
+        return self.listen()
 
     # ====================================================
-    # FACE AUTHENTICATION
+    # FACE AUTHENTICATION (Access Gate)
     # ====================================================
 
     def authenticate_user(self) -> bool:
         """
         Perform face authentication.
-        Returns True if authenticated (or if auth is disabled).
+        Returns True if authenticated (or if FACE_AUTH_ENABLED is False).
         """
-        from config import FACE_AUTH_ENABLED
+        import config
 
-        if not FACE_AUTH_ENABLED:
+        if not config.FACE_AUTH_ENABLED:
             logger.info("Face auth disabled — skipping")
             return True
 
-        # Check existing session
         if self.auth.is_active:
-            remaining = self.auth.session_remaining
             logger.info(
-                f"Active session for {self.auth.current_user} "
-                f"({remaining}s remaining)"
+                f"Active session for {self.auth.current_user} ({self.auth.session_remaining}s remaining)"
             )
             return True
 
-        # Perform face recognition
-        self.speak("Initiating face authentication. Please look at the camera.")
+        from face_recognition_module import is_trained
 
-        # Stop monitor during active auth to avoid camera/classifier contention
+        if not is_trained():
+            self.speak("No face profile is enrolled yet. Let's enroll your face first to unlock ZENITH.")
+            choice = self._prompt_user("Would you like to register your face now? (yes/no)")
+            if choice and any(w in choice.lower() for w in ("yes", "y", "register", "sure")):
+                name = self._prompt_user("What is your name?") or config.USER_NAME or "User"
+                from face_recognition_module import live_register_face
+                if live_register_face(name):
+                    self.speak(f"Face registered for {name}. Proceeding to verification.")
+                else:
+                    self.speak("Face enrollment did not complete.")
+                    return False
+            else:
+                self.speak("Access blocked. Enroll a face or run with --no-auth if no camera is available.")
+                return False
+
+        self.speak("Initiating face authentication. Please look at the camera.")
         self.stop_monitor()
-        time.sleep(0.5)  # Allow camera to release
+        time.sleep(0.3)
 
         try:
             from face_recognition_module import authenticate
@@ -173,69 +158,40 @@ class JarvisBrain:
         except Exception as e:
             logger.error(f"Face auth error: {e}")
             self.speak("Face recognition system error. Access denied.")
-            self.start_monitor() # Resume monitor
+            if config.FACE_MONITOR_ENABLED:
+                self.start_monitor()
             return False
 
-        # Restart monitor
-        self.start_monitor()
+        if config.FACE_MONITOR_ENABLED:
+            self.start_monitor()
 
         if result.get("authenticated"):
             user = result["user"]
             confidence = result["confidence"]
-
-            # Create session
             self.auth.create_session(user, confidence)
             self.memory.remember_name(user)
-
             self.speak(f"Welcome, {user}. Authentication successful.")
             logger.info(f"Authenticated: {user} (confidence={confidence})")
             return True
-        else:
-            reason = result.get("reason", "Unknown")
-            logger.warning(f"Authentication failed: {reason}")
-            
-            self.speak(f"I couldn't recognize your face. Would you like to re-authenticate or register fresh?")
-            choice = self.listen()
-            
-            if choice and ("register" in choice.lower() or "fresh" in choice.lower()):
-                self.speak("Understood. Let's start a fresh registration. What is your name?")
-                name = self.listen()
-                if name:
-                    # Clean existing data first to ensure "no cache issues"
-                    try:
-                        from reset_face_data import reset_all_face_data
-                        reset_all_face_data()
-                    except ImportError:
-                        pass
-                    
-                    self.speak(f"Registering {name}. Please look at the camera.")
-                    from face_recognition_module import live_register_face
-                    if live_register_face(name):
-                        self.speak(f"Perfect. You are now registered as {name}.")
-                        return self.authenticate_user() # Try again now that registered
-                return False
-            
-            elif choice and ("re-authenticate" in choice.lower() or "try again" in choice.lower() or "recognize" in choice.lower()):
-                self.speak("Understood. Retrying recognition.")
-                return self.authenticate_user()
-            
-            self.speak(f"Access denied. {reason}")
-            return False
 
+        reason = result.get("reason", "Unknown")
+        logger.warning(f"Authentication failed: {reason}")
+        self.speak(f"Authentication failed: {reason}.")
+        choice = self._prompt_user("Say 'try again' to retry face verification, or 'exit' to quit.")
+        if choice and any(w in choice.lower() for w in ("try again", "retry", "re-authenticate", "yes")):
+            return self.authenticate_user()
+
+        self.speak("Access denied.")
+        return False
 
     # ====================================================
     # GREETING
     # ====================================================
 
     def greet(self):
-        """Greet the user based on time of day. Only use name if authenticated."""
+        """Greet the user based on time of day."""
         hour = datetime.datetime.now().hour
-        
-        # Use authenticated name, or 'Guest' if not verified
-        if self.auth.is_active:
-            user = self.auth.current_user
-        else:
-            user = "Guest"
+        user = self.auth.current_user if self.auth.is_active else "Guest"
 
         if hour < 12:
             greeting = "Good morning"
@@ -247,51 +203,48 @@ class JarvisBrain:
         self.speak(f"{greeting}, {user}. How can I help you today?")
 
     # ====================================================
-    # COMMAND PROCESSING (with self-control logic)
+    # COMMAND PROCESSING
     # ====================================================
 
     def process_command(self, command: str) -> bool:
         """
         Process a single command through the AI pipeline.
-        Returns False if Jarvis should exit.
+        Enforces biometric access gate before executing commands.
+        Returns False if ZENITH should exit.
         """
         if not command or not command.strip():
             return True
 
-        # Log command
+        import config
+
         self.auth.log_command(command)
 
-        # 1. Handle special face/auth commands FIRST (they bypass session check)
-        # This allows new users to say "register my face"
+        if command.lower().strip() in ("exit", "quit", "bye", "goodbye"):
+            self.speak("Goodbye! Shutting down.")
+            return False
+
+        # Allow initial face enrollment ONLY when no face model is enrolled yet
         if self._handle_face_commands(command):
             return True
 
-        # 2. Check session validity for all other commands
-        if not self.auth.is_active:
-            from config import FACE_AUTH_ENABLED
-            if FACE_AUTH_ENABLED:
-                from face_recognition_module import is_trained
-                if not is_trained():
-                    self.speak("I don't have any faces registered yet. Please say 'register my face' to get started.")
-                    return True
+        # Security Safeguard 1: Access Gate
+        if config.FACE_AUTH_ENABLED and not self.auth.is_active:
+            from face_recognition_module import is_trained
+            if not is_trained():
+                self.speak("No face profile is enrolled yet. Say 'register my face' to enroll.")
+                return True
+            self.speak("Biometric session required. Verifying your face...")
+            if not self.authenticate_user():
+                return True
 
-                self.speak("Session expired. Re-authenticating...")
-
-                if not self.authenticate_user():
-                    return True  # Don't exit, but don't execute
-
-        # Handle pending clarification (self-control follow-up)
         if self._pending_clarification:
             return self._handle_clarification_response(command)
 
-        # Handle memory commands
         if self._handle_memory_commands(command):
             return True
 
-        # Route through AI pipeline
         result = self.router.process(command)
 
-        # Handle clarification requests from router
         if isinstance(result, str) and result.startswith("__CLARIFY__:"):
             question = result[len("__CLARIFY__:"):]
             self._pending_clarification = {
@@ -307,27 +260,19 @@ class JarvisBrain:
             return False
 
         if result:
-            # CRITICAL: always normalize before speaking — never speak raw JSON/dict
             clean_text = normalize_response(result)
             self.speak(clean_text)
 
         return True
 
     def _handle_clarification_response(self, response: str) -> bool:
-        """
-        Handle the user's response to a clarification question.
-        Reconstructs the command with the missing information.
-        """
+        """Reconstruct incomplete command with user's clarification."""
         clarification = self._pending_clarification
         self._pending_clarification = None
-
         original = clarification["original_command"].lower()
 
-        # Reconstruct the full command
         if "send message" in original or "message" in original:
-            # User provided the contact name
             full_command = f"send whatsapp message to {response}"
-            # If the original had a body, append it
             if " saying " in original:
                 body = original.split(" saying ", 1)[1]
                 full_command += f" saying {body}"
@@ -342,24 +287,20 @@ class JarvisBrain:
         else:
             full_command = f"{original} {response}"
 
-        logger.info(f"Clarification resolved: '{original}' + '{response}' → '{full_command}'")
-
-        # Process the reconstructed command
+        logger.info(f"Clarification resolved: '{original}' + '{response}' -> '{full_command}'")
         result = self.router.process(full_command)
 
         if result == "__EXIT__":
             self.speak("Goodbye! Shutting down.")
             return False
-
         if result:
-            clean_text = normalize_response(result)
-            self.speak(clean_text)
-
+            self.speak(normalize_response(result))
         return True
 
     def _handle_face_commands(self, command: str) -> bool:
-        """Handle face-related voice commands."""
-        cmd = command.lower()
+        """Handle face-related commands with anti-overwrite protection."""
+        cmd = command.lower().strip()
+        import config
 
         if any(phrase in cmd for phrase in ["who am i", "recognize me", "identify me"]):
             self.speak("Let me take a look.")
@@ -378,19 +319,26 @@ class JarvisBrain:
             return True
 
         if "register" in cmd and ("face" in cmd or "my face" in cmd):
-            self.speak("What name should I register?")
-            name = self.listen()
+            from face_recognition_module import is_trained, live_register_face
+
+            # Security: if a face is already enrolled, require active session before adding/modifying faces
+            if is_trained() and config.FACE_AUTH_ENABLED and not self.auth.is_active:
+                self.speak("An owner face is already enrolled. Authenticating existing owner first.")
+                if not self.authenticate_user():
+                    self.speak("Registration denied. Use '--reset-face' locally if you need to reset biometrics.")
+                    return True
+
+            name = self._prompt_user("What name should I register?")
             if not name:
                 self.speak("No name received.")
                 return True
 
-            self.speak(f"Starting registration for {name}. Please look at the camera for a few seconds.")
+            self.speak(f"Starting registration for {name}. Please look at the camera.")
             try:
-                from face_recognition_module import live_register_face
                 if live_register_face(name):
-                    self.speak(f"Success! I have registered your face as {name} and updated my memory. You can now use the system.")
+                    self.speak(f"Success! Face registered for {name}.")
                 else:
-                    self.speak("Registration failed. Please ensure you are in a well lit area and try again.")
+                    self.speak("Registration failed. Ensure adequate lighting and a working webcam.")
             except Exception as e:
                 self.speak("An error occurred during registration.")
                 logger.error(f"Registration error: {e}")
@@ -410,12 +358,11 @@ class JarvisBrain:
         return False
 
     def _handle_memory_commands(self, command: str) -> bool:
-        """Handle memory-related commands."""
-        cmd = command.lower()
+        """Handle explicit memory & contact commands."""
+        cmd = command.lower().strip()
 
         if "remember that" in cmd or "remember this" in cmd:
-            self.speak("What should I remember?")
-            fact = self.listen()
+            fact = self._prompt_user("What should I remember?")
             if fact:
                 self.memory.remember_fact(fact)
                 self.speak(f"I'll remember: {fact}")
@@ -427,31 +374,28 @@ class JarvisBrain:
             facts = self.memory.recall_facts()
             if facts:
                 self.speak(f"I remember {len(facts)} things.")
-                for f in facts[-3:]:  # Last 3
+                for f in facts[-3:]:
                     self.speak(f["fact"])
             else:
                 self.speak("I don't have anything stored in memory yet.")
             return True
 
-        # "save contact X phone Y"
         if "save contact" in cmd or "add contact" in cmd:
-            self.speak("What's the contact name?")
-            name = self.listen()
+            name = self._prompt_user("What's the contact name?")
             if not name:
                 self.speak("I didn't catch the name.")
                 return True
-            self.speak("What's their phone number?")
-            phone = self.listen()
-            if phone:
-                # Clean up phone number
-                phone_clean = phone.replace(" ", "").replace("-", "")
-                self.memory.remember_contact(name, phone=phone_clean)
+            phone = self._prompt_user("What's their phone number (or leave blank)?")
+            email = self._prompt_user("What's their email address (or leave blank)?")
+            phone_clean = phone.replace(" ", "").replace("-", "") if phone else None
+            email_clean = email.strip() if email and "@" in email else None
+            if phone_clean or email_clean:
+                self.memory.remember_contact(name, phone=phone_clean, email=email_clean)
                 self.speak(f"Contact saved: {name}")
             else:
-                self.speak("I didn't catch the number.")
+                self.speak("No phone or email provided.")
             return True
 
-        # "list contacts"
         if "list contacts" in cmd or "show contacts" in cmd or "my contacts" in cmd:
             contacts = self.memory.list_contacts()
             if contacts:
@@ -467,58 +411,38 @@ class JarvisBrain:
     # ====================================================
 
     def run_daemon(self):
-        """
-        Run Jarvis as a continuous daemon.
-        Listens for commands in a loop with wake word support.
-        """
+        """Run ZENITH as a continuous voice daemon with access gate."""
+        import config
         self._running = True
-        logger.info("JARVIS daemon started")
+        logger.info("ZENITH daemon started")
 
-        # Start continuous monitoring
-        logger.info("Starting continuous biometric monitoring...")
-        self.start_monitor()
+        if config.FACE_MONITOR_ENABLED:
+            logger.info("Starting continuous biometric monitoring...")
+            self.start_monitor()
 
-        # Initial Authentication/Validation
-        from face_recognition_module import is_trained
-        if is_trained():
-            logger.info("Face model found. Validating user...")
+        if config.FACE_AUTH_ENABLED:
             if not self.authenticate_user():
-                logger.warning("Initial validation failed.")
-                # self.authenticate_user already handles the 'register or retry' prompt
-        else:
-            logger.info("No face data found. Prompting for registration.")
-            self.speak("System initialized. I don't have any faces registered yet. Would you like to register now?")
-            choice = self.listen()
-            if choice and ("yes" in choice.lower() or "register" in choice.lower()):
-                self._handle_face_commands("register my face")
-            else:
-                self.speak("Proceeding in Guest mode. Security restricted.")
+                logger.warning("Access denied at startup authentication gate.")
+                self.stop_monitor()
+                self._running = False
+                return
 
-        # Greet (now uses self.auth.is_active inside)
         self.greet()
 
-        # Main loop
         while self._running:
             try:
                 command = self.listen()
-
                 if not command:
                     continue
 
-                # Wake word check (optional — if wake word enabled)
-                from config import WAKE_WORD
-                if WAKE_WORD and not command.startswith(WAKE_WORD):
-                    # Check if command contains wake word
-                    if WAKE_WORD in command:
-                        # Strip wake word
-                        command = command.replace(WAKE_WORD, "").strip()
-                    else:
-                        # No wake word — still process (more natural)
-                        pass
+                if config.REQUIRE_WAKE_WORD and config.WAKE_WORD:
+                    if config.WAKE_WORD not in command.lower():
+                        continue
+                    command = command.lower().replace(config.WAKE_WORD, "", 1).strip()
+                elif config.WAKE_WORD and config.WAKE_WORD in command.lower():
+                    command = command.lower().replace(config.WAKE_WORD, "", 1).strip()
 
-                # Process command
-                should_continue = self.process_command(command)
-                if not should_continue:
+                if not self.process_command(command):
                     self._running = False
                     break
 
@@ -527,15 +451,12 @@ class JarvisBrain:
                 self.speak("Shutting down. Goodbye!")
                 self._running = False
                 break
-
             except Exception as e:
                 logger.error(f"Daemon loop error: {e}")
                 continue
 
-        # Stop monitoring on exit
         self.stop_monitor()
-        logger.info("JARVIS daemon stopped")
-
+        logger.info("ZENITH daemon stopped")
 
     def stop(self):
         """Stop the daemon."""

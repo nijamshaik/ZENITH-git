@@ -1,20 +1,14 @@
 """
-JARVIS AI — Intent Classifier (Upgraded)
-Uses LLM to analyze user commands and extract structured intents/entities.
-Falls back to keyword matching when LLM is unavailable.
-
-NEW in v2:
-  - Uses app_resolver for fuzzy app/website matching
-  - Better compound command awareness (delegates to agent for multi-task)
-  - Context-aware classification using memory
-  - Dynamic entity extraction
+ZENITH AI — Intent Classifier
+Uses fast keyword/regex classification first, then LLM intent analysis,
+with fuzzy app/website resolution.
 """
 
 import logging
 import re
 from typing import Optional
 
-logger = logging.getLogger("jarvis.intent")
+logger = logging.getLogger("zenith.intent")
 
 
 class IntentClassifier:
@@ -37,12 +31,7 @@ class IntentClassifier:
     def classify(self, command: str) -> dict:
         """
         Classify a user command.
-        Returns: {
-            "intent": str,
-            "entities": dict,
-            "confidence": float,
-            "task_plan": list[str]
-        }
+        Returns: {"intent": str, "entities": dict, "confidence": float, "task_plan": list[str]}
         """
         if not command or not command.strip():
             return {
@@ -54,8 +43,8 @@ class IntentClassifier:
 
         command_lower = command.lower().strip()
 
-        # First: try keyword/pattern classification (fast path)
-        keyword_result = self._keyword_classify(command_lower)
+        # First: keyword/pattern classification (fast path)
+        keyword_result = self._keyword_classify(command_lower, original=command.strip())
         if keyword_result and keyword_result["confidence"] >= 0.8:
             logger.info(
                 f"Keyword match: intent={keyword_result['intent']} "
@@ -63,12 +52,11 @@ class IntentClassifier:
             )
             return keyword_result
 
-        # Second: try LLM classification
+        # Second: LLM classification
         if self.llm:
             try:
                 llm_result = self.llm.analyze_intent(command)
                 if llm_result.get("intent") and llm_result["intent"] != "unknown":
-                    # Resolve app names through app_resolver
                     llm_result = self._resolve_entities(llm_result)
                     logger.info(
                         f"LLM match: intent={llm_result['intent']} "
@@ -78,11 +66,9 @@ class IntentClassifier:
             except Exception as e:
                 logger.error(f"LLM classification error: {e}")
 
-        # Third: fall back to keyword with lower threshold
         if keyword_result:
             return keyword_result
 
-        # Final: treat as chat
         return {
             "intent": "chat",
             "entities": {"query": command},
@@ -108,33 +94,46 @@ class IntentClassifier:
 
         return intent_data
 
-    def _keyword_classify(self, command: str) -> Optional[dict]:
+    def _keyword_classify(self, command: str, original: str = "") -> Optional[dict]:
         """Fast keyword-based intent classification with dynamic resolution."""
+        orig = original or command
 
         # === EXIT ===
-        if any(w in command for w in ["bye", "exit", "stop", "quit", "goodbye"]):
+        if re.search(r"\b(bye|exit|quit|goodbye)\b", command) or command.strip() == "stop":
             return {
                 "intent": "exit",
                 "entities": {},
                 "confidence": 0.95,
-                "task_plan": ["Shutdown JARVIS"],
+                "task_plan": ["Shutdown ZENITH"],
+            }
+
+        # === CAPABILITIES ===
+        if any(p in command for p in ["list capabilities", "list commands", "what commands"]):
+            return {
+                "intent": "list_capabilities",
+                "entities": {},
+                "confidence": 0.9,
+                "task_plan": ["List available capabilities"],
             }
 
         # === GREETINGS ===
         if any(w in command for w in [
-            "hello", "hi jarvis", "hey jarvis", "hi ", "hey ",
-            "good morning", "good night", "good afternoon", "good evening",
-            "how are you", "what's up", "sup",
+            "hello", "hi jarvis", "hey jarvis", "hi zenith", "hey zenith",
+            "hi ", "hey ", "good morning", "good night", "good afternoon",
+            "good evening", "how are you", "what's up", "sup",
         ]):
             return {
                 "intent": "chat",
-                "entities": {"query": command},
+                "entities": {"query": orig},
                 "confidence": 0.85,
                 "task_plan": ["Respond with greeting"],
             }
 
         # === FACE REGISTRATION & BIOMETRICS ===
-        if any(w in command for w in ["register face", "register my face", "re-register face", "re register face", "update face", "enroll face"]):
+        if any(w in command for w in [
+            "register face", "register my face", "re-register face",
+            "re register face", "update face", "enroll face",
+        ]):
             return {
                 "intent": "register_face",
                 "entities": {},
@@ -156,11 +155,61 @@ class IntentClassifier:
                 "task_plan": ["Open setup wizard"],
             }
 
+        # === OCR & COMPUTER VISION ===
+        m_ocr_file = re.match(r"(?:ocr|read text from|extract text from|scan text from)\s+(?:image\s+|file\s+)?(.+)", orig, re.IGNORECASE)
+        if m_ocr_file:
+            target = m_ocr_file.group(1).strip().strip('"').strip("'")
+            tl = target.lower()
+            if tl in ("screen", "the screen", "my screen", "screenshot"):
+                return {
+                    "intent": "ocr",
+                    "entities": {"mode": "screen"},
+                    "confidence": 0.92,
+                    "task_plan": ["Capture screen and run OCR"],
+                }
+            if tl in ("camera", "webcam", "the camera"):
+                return {
+                    "intent": "ocr",
+                    "entities": {"mode": "camera"},
+                    "confidence": 0.92,
+                    "task_plan": ["Capture camera frame and run OCR"],
+                }
+            return {
+                "intent": "ocr",
+                "entities": {"mode": "image", "filename": target},
+                "confidence": 0.9,
+                "task_plan": [f"Extract text from {target}"],
+            }
+
+        if any(p in command for p in ["read screen", "scan screen", "ocr screen", "text on screen"]):
+            return {
+                "intent": "ocr",
+                "entities": {"mode": "screen"},
+                "confidence": 0.92,
+                "task_plan": ["Capture screen and run OCR"],
+            }
+
+        if any(p in command for p in ["capture photo", "take photo", "take a photo", "take picture", "take a picture"]):
+            return {
+                "intent": "capture_photo",
+                "entities": {},
+                "confidence": 0.92,
+                "task_plan": ["Capture photo from webcam"],
+            }
+
+        if command == "open camera" or command == "launch camera":
+            return {
+                "intent": "open_camera",
+                "entities": {},
+                "confidence": 0.92,
+                "task_plan": ["Open camera application"],
+            }
+
         # === SYSTEM CONTROL ===
         for word, action in [
             ("shutdown", "shutdown"), ("shut down", "shutdown"),
             ("restart", "restart"), ("reboot", "restart"),
-            ("lock", "lock"), ("lock system", "lock"),
+            ("lock system", "lock"), ("lock screen", "lock"), ("lock workstation", "lock"), ("lock pc", "lock"),
             ("sleep", "sleep"), ("hibernate", "sleep"),
         ]:
             if word in command:
@@ -170,6 +219,23 @@ class IntentClassifier:
                     "confidence": 0.9,
                     "task_plan": [f"System {action}"],
                 }
+        if command == "lock":
+            return {
+                "intent": "system_control",
+                "entities": {"action": "lock"},
+                "confidence": 0.9,
+                "task_plan": ["System lock"],
+            }
+
+        # === KILL PROCESS ===
+        m_kill = re.match(r"(?:kill|terminate|force close)\s+(?:process\s+)?(.+)", command)
+        if m_kill:
+            return {
+                "intent": "kill_process",
+                "entities": {"target": m_kill.group(1).strip()},
+                "confidence": 0.88,
+                "task_plan": [f"Terminate process {m_kill.group(1).strip()}"],
+            }
 
         # === VOLUME ===
         if "volume up" in command or "increase volume" in command or "louder" in command:
@@ -194,6 +260,59 @@ class IntentClassifier:
                 "task_plan": ["Toggle mute"],
             }
 
+        # === BRIGHTNESS ===
+        m_bright = re.search(r"brightness\s*(?:to\s*)?(\d+)", command)
+        if m_bright:
+            return {
+                "intent": "brightness",
+                "entities": {"level": m_bright.group(1)},
+                "confidence": 0.9,
+                "task_plan": [f"Set brightness to {m_bright.group(1)}%"],
+            }
+
+        # === TIMER ===
+        m_timer = re.search(r"timer\s+(?:for\s+)?(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)?", command)
+        if m_timer:
+            val = int(m_timer.group(1))
+            unit = (m_timer.group(2) or "seconds").lower()
+            if unit.startswith("min"):
+                val *= 60
+            elif unit.startswith(("hour", "hr")):
+                val *= 3600
+            return {
+                "intent": "set_timer",
+                "entities": {"seconds": val},
+                "confidence": 0.9,
+                "task_plan": [f"Set timer for {val} seconds"],
+            }
+
+        # === CLIPBOARD ===
+        m_copy = re.match(r"copy\s+(.+?)\s+to clipboard", orig, re.IGNORECASE)
+        if m_copy:
+            return {
+                "intent": "clipboard",
+                "entities": {"action": "copy", "text": m_copy.group(1).strip()},
+                "confidence": 0.9,
+                "task_plan": ["Copy text to clipboard"],
+            }
+        if any(p in command for p in ["read clipboard", "what is in clipboard", "what is in my clipboard", "show clipboard"]):
+            return {
+                "intent": "clipboard",
+                "entities": {"action": "paste"},
+                "confidence": 0.9,
+                "task_plan": ["Read clipboard"],
+            }
+
+        # === WINDOW CONTROL ===
+        m_win = re.match(r"(minimize|maximize|close)\s+window(?:\s+(.+))?", command)
+        if m_win:
+            return {
+                "intent": "window_control",
+                "entities": {"action": m_win.group(1), "target": (m_win.group(2) or "").strip()},
+                "confidence": 0.88,
+                "task_plan": [f"{m_win.group(1).title()} window"],
+            }
+
         # === SCREENSHOT ===
         if "screenshot" in command or "screen capture" in command:
             return {
@@ -205,7 +324,6 @@ class IntentClassifier:
 
         # === WEATHER ===
         if "weather" in command:
-            # Try to extract city
             m = re.search(r"weather (?:in|for|at) (.+)", command)
             city = m.group(1).strip() if m else ""
             return {
@@ -272,8 +390,9 @@ class IntentClassifier:
 
         # === SEND EMAIL ===
         m = re.match(
-            r"send (?:an? )?email to (.+?)(?:saying|with message|body) (.+)",
-            command,
+            r"send (?:an? )?email to (.+?)\s+(?:saying|with message|body)\s+(.+)",
+            orig,
+            re.IGNORECASE,
         )
         if m:
             return {
@@ -288,9 +407,9 @@ class IntentClassifier:
 
         # === SEND WHATSAPP ===
         m = re.match(
-            r"(?:send (?:a )?whatsapp (?:message )?to|message|whatsapp) "
-            r"(\w+)\s+(.+)",
-            command,
+            r"(?:send (?:a )?whatsapp (?:message )?to|message|whatsapp)\s+(\S+)\s+(?:saying\s+)?(.+)",
+            orig,
+            re.IGNORECASE,
         )
         if m:
             return {
@@ -304,7 +423,7 @@ class IntentClassifier:
             }
 
         # === FILE OPERATIONS ===
-        m = re.match(r"create (?:a )?folder (.+)", command)
+        m = re.match(r"create (?:a )?folder (.+)", orig, re.IGNORECASE)
         if m:
             return {
                 "intent": "file_operation",
@@ -313,13 +432,22 @@ class IntentClassifier:
                 "task_plan": [f"Create folder: {m.group(1).strip()}"],
             }
 
-        m = re.match(r"create (?:a )?file (.+)", command)
+        m = re.match(r"create (?:a )?file (.+)", orig, re.IGNORECASE)
         if m:
             return {
                 "intent": "file_operation",
                 "entities": {"action": "create_file", "filename": m.group(1).strip()},
                 "confidence": 0.9,
                 "task_plan": [f"Create file: {m.group(1).strip()}"],
+            }
+
+        m = re.match(r"delete (?:the )?(?:file|folder)\s+(.+)", orig, re.IGNORECASE)
+        if m:
+            return {
+                "intent": "file_operation",
+                "entities": {"action": "delete", "filename": m.group(1).strip()},
+                "confidence": 0.9,
+                "task_plan": [f"Delete: {m.group(1).strip()}"],
             }
 
         # === OPEN (dynamic — uses app_resolver) ===
@@ -344,7 +472,6 @@ class IntentClassifier:
                     "task_plan": [f"Open application: {resolved['name']}"],
                 }
             else:
-                # Unknown — still try
                 return {
                     "intent": "open_app",
                     "entities": {"app": target},
@@ -367,3 +494,9 @@ def get_classifier() -> IntentClassifier:
     if _classifier is None:
         _classifier = IntentClassifier()
     return _classifier
+
+
+def reset_classifier() -> None:
+    """Reset cached classifier singleton."""
+    global _classifier
+    _classifier = None
