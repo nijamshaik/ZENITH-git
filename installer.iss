@@ -7,12 +7,12 @@
 #define MyAppName "ZENITH AI Assistant"
 #define EnvZenithVersion GetEnv("ZENITH_VERSION")
 #if EnvZenithVersion == ""
-  #define MyAppVersion "2.1.0"
+  #define MyAppVersion "2.1.2"
 #else
   #define MyAppVersion EnvZenithVersion
 #endif
 #define MyAppPublisher "ZENITH AI"
-#define MyAppURL "https://github.com/nijamshaik/ZENITH"
+#define MyAppURL "https://github.com/nijamshaik/ZENITH-git"
 #define MyAppExeName "ZENITH.exe"
 
 [Setup]
@@ -51,7 +51,7 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "
 Name: "{group}\Settings & Setup Wizard"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--setup"; IconFilename: "{app}\assets\zenith.ico"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; IconFilename: "{app}\assets\zenith.ico"
-Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startupicon; IconFilename: "{app}\assets\zenith.ico"
+Name: "{autostartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startupicon; IconFilename: "{app}\assets\zenith.ico"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
@@ -78,6 +78,8 @@ end;
 
 // Pre-installation check
 function InitializeSetup(): Boolean;
+var
+  ResultCode: Integer;
 begin
   Result := True;
   if not IsVCRedistInstalled() then
@@ -87,7 +89,7 @@ begin
               'Would you like to open the official Microsoft download page?',
               mbConfirmation, MB_YESNO) = IDYES then
     begin
-      ShellExec('open', 'https://aka.ms/vs/17/release/vc_redist.x64.exe', '', '', SW_SHOWNORMAL, ewNoWait, Installed);
+      ShellExec('open', 'https://aka.ms/vs/17/release/vc_redist.x64.exe', '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
     end;
   end;
 end;

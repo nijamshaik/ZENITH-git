@@ -130,7 +130,7 @@ For a local Windows build, install `requirements-dev.txt` and Inno Setup 6, then
 .\build.ps1                 # Build portable app and Inno Setup installer
 ```
 
-Pushing a version tag such as `v2.1.0` runs `.github/workflows/build-release.yml`. It scans for committed secrets, compiles and lints the Python sources, runs unit tests and `pip-audit`, builds the Windows application and installer, creates source and portable ZIP archives, writes SHA256 checksums, and publishes the files with generated release notes. Manual workflow runs create downloadable build artifacts but do not publish a release.
+Pushing a version tag such as `v2.1.2` runs `.github/workflows/build-release.yml`. It scans for committed secrets, compiles and lints the Python sources, runs unit tests and `pip-audit`, builds the Windows application and installer, creates source and portable ZIP archives, writes SHA256 checksums, and publishes the files with generated release notes. Manual workflow runs create downloadable build artifacts but do not publish a release.
 
 ## License
 

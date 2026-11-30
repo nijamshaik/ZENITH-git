@@ -13,7 +13,7 @@ param (
 $ErrorActionPreference = "Stop"
 $ProjectRoot = $PSScriptRoot
 if (-not $env:ZENITH_VERSION) {
-    $env:ZENITH_VERSION = "2.1.0"
+    $env:ZENITH_VERSION = "2.1.2"
 }
 
 Write-Host "========================================================" -ForegroundColor Cyan
@@ -129,19 +129,21 @@ if ($ISCCPath) {
     
     $IssPath = Join-Path $ProjectRoot "installer.iss"
     & $ISCCPath $IssPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "Inno Setup compiler failed with exit code $LASTEXITCODE."
+    }
 
     $InstallerExe = Join-Path $ProjectRoot "dist\installer\ZENITH-Setup-v$($env:ZENITH_VERSION).exe"
-    if (Test-Path $InstallerExe) {
-        $InstallerSize = [math]::Round(((Get-Item $InstallerExe).Length / 1MB), 1)
-        Write-Host ""
-        Write-Host "========================================================" -ForegroundColor Green
-        Write-Host "  INSTALLER SUCCESSFULLY CREATED!" -ForegroundColor Green
-        Write-Host "  File: $InstallerExe" -ForegroundColor Green
-        Write-Host "  Size: $InstallerSize MB" -ForegroundColor Green
-        Write-Host "========================================================" -ForegroundColor Green
-    } else {
-        Write-Warning "Inno Setup ran, but installer output file was not found."
+    if (-not (Test-Path $InstallerExe)) {
+        throw "Inno Setup completed without creating the expected installer: $InstallerExe"
     }
+    $InstallerSize = [math]::Round(((Get-Item $InstallerExe).Length / 1MB), 1)
+    Write-Host ""
+    Write-Host "========================================================" -ForegroundColor Green
+    Write-Host "  INSTALLER SUCCESSFULLY CREATED!" -ForegroundColor Green
+    Write-Host "  File: $InstallerExe" -ForegroundColor Green
+    Write-Host "  Size: $InstallerSize MB" -ForegroundColor Green
+    Write-Host "========================================================" -ForegroundColor Green
 } else {
     Write-Host "  Inno Setup Compiler (ISCC.exe) not found on this machine." -ForegroundColor Yellow
     Write-Host "  To build a standalone .exe installer wizard:" -ForegroundColor Gray

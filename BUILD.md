@@ -23,11 +23,11 @@ This creates `dist\ZENITH\ZENITH.exe` and its bundled dependencies. To also buil
 .\build.ps1
 ```
 
-The `ZENITH_VERSION` environment variable sets the installer version; local builds default to `2.1.0`. The script's `-CleanOnly` option removes generated `build\` and `dist\` outputs.
+The `ZENITH_VERSION` environment variable sets the installer version; local builds default to `2.1.2`. The script's `-CleanOnly` option removes generated `build\` and `dist\` outputs.
 
 ## Automated release
 
-Push a version tag such as `v2.1.0` to run `.github/workflows/build-release.yml`. Before packaging, CI:
+Push a version tag such as `v2.1.2` to run `.github/workflows/build-release.yml`. Before packaging, CI:
 
 1. Scans the repository for committed secrets.
 2. Compiles sources, runs Ruff checks and unit tests, and audits declared production dependencies with `pip-audit`.
